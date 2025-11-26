@@ -6,13 +6,13 @@ import { Button } from "@/components/ui/button";
 import { ThreadCard } from "./thread-card";
 import { useThreads } from "@/hooks/use-threads";
 import { Loader } from "@/components/ai-elements/loader";
-import { Search, RefreshCw, MessageSquarePlus } from "lucide-react";
+import { Search, RefreshCw, MessageSquarePlus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
 
 export function ThreadList() {
   const [searchQuery, setSearchQuery] = useState("");
-  const { threads, isLoading, error, fetchThreads, searchThreads, deleteThread } =
+  const { threads, isLoading, error, fetchThreads, searchThreads, deleteThread, deleteAllThreads } =
     useThreads({ autoFetch: true });
 
   const handleSearch = async (e: React.FormEvent) => {
@@ -41,6 +41,22 @@ export function ThreadList() {
   const handleRefresh = () => {
     setSearchQuery("");
     fetchThreads();
+  };
+
+  const handleDeleteAll = async () => {
+    if (threads.length === 0) return;
+
+    const confirmed = window.confirm(
+      `Are you sure you want to delete all ${threads.length} conversation${threads.length === 1 ? "" : "s"}? This cannot be undone.`
+    );
+    if (confirmed) {
+      const success = await deleteAllThreads();
+      if (success) {
+        toast.success("All conversations deleted");
+      } else {
+        toast.error("Failed to delete conversations");
+      }
+    }
   };
 
   if (error) {
@@ -76,6 +92,11 @@ export function ThreadList() {
         <Button variant="outline" size="icon" onClick={handleRefresh}>
           <RefreshCw className="h-4 w-4" />
         </Button>
+        {threads.length > 0 && (
+          <Button variant="outline" size="icon" onClick={handleDeleteAll} title="Delete all conversations">
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        )}
       </div>
 
       {/* Thread list */}

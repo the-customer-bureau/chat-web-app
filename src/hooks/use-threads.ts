@@ -71,6 +71,25 @@ export function useThreads({ autoFetch = true }: UseThreadsOptions = {}) {
     }
   }, []);
 
+  const deleteAllThreads = useCallback(async () => {
+    try {
+      const response = await fetch("/api/threads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "deleteAll" }),
+      });
+      if (!response.ok) {
+        throw new Error("Failed to delete all threads");
+      }
+      // Clear local state
+      setThreads([]);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unknown error");
+      return false;
+    }
+  }, []);
+
   const createThread = useCallback(async () => {
     try {
       const response = await fetch("/api/threads", {
@@ -120,6 +139,7 @@ export function useThreads({ autoFetch = true }: UseThreadsOptions = {}) {
     fetchThreads,
     searchThreads,
     deleteThread,
+    deleteAllThreads,
     createThread,
     getThreadState,
   };

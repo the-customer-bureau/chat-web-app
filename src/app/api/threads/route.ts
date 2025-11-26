@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { action, query, threadId } = body as {
-      action: "search" | "create" | "delete" | "get";
+      action: "search" | "create" | "delete" | "deleteAll" | "get";
       query?: string;
       threadId?: string;
     };
@@ -87,6 +87,14 @@ export async function POST(request: NextRequest) {
     if (action === "delete" && threadId) {
       await deleteThread(client, threadId);
       return NextResponse.json({ success: true });
+    }
+
+    if (action === "deleteAll") {
+      const threads = await listThreads(client, 1000, 0);
+      await Promise.all(
+        threads.map((thread) => deleteThread(client, thread.thread_id))
+      );
+      return NextResponse.json({ success: true, deleted: threads.length });
     }
 
     if (action === "get" && threadId) {

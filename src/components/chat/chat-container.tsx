@@ -16,6 +16,7 @@ import { useLangGraphChat } from "@/hooks/use-langgraph-chat";
 import { useThreads } from "@/hooks/use-threads";
 import { transformLangGraphMessages } from "@/lib/stream-adapter";
 import { MessageSquare } from "lucide-react";
+import type { LangGraphMessage } from "@/types";
 import type { PromptInputMessage } from "@/components/ai-elements/prompt-input";
 
 export function ChatContainer() {
@@ -30,21 +31,8 @@ export function ChatContainer() {
     messages,
     status,
     sendMessage,
-    regenerate,
-    isRegenerating,
-    isEditing,
-    editMessage,
     threadId,
     startNewChat,
-    // Branching (assistant)
-    branches,
-    branchIndices,
-    selectBranch,
-    loadBranchesFromHistory,
-    // Branching (human)
-    humanBranches,
-    humanBranchIndices,
-    selectHumanBranch,
   } = useLangGraphChat({
     initialThreadId: threadIdParam || undefined,
     initialMessages,
@@ -58,17 +46,19 @@ export function ChatContainer() {
   useEffect(() => {
     const loadThread = async () => {
       if (threadIdParam) {
-        const state = await getThreadState(threadIdParam);
-        if (state?.values?.messages) {
-          const uiMessages = transformLangGraphMessages(state.values.messages);
-          setInitialMessages(uiMessages);
+        try {
+          const state = await getThreadState(threadIdParam);
+          if (state?.values?.messages) {
+            const uiMessages = transformLangGraphMessages(state.values.messages);
+            setInitialMessages(uiMessages);
+          }
+        } catch (error) {
+          console.error("Failed to load thread:", error);
         }
-        // Load branches from checkpoint history
-        loadBranchesFromHistory(threadIdParam);
       }
     };
     loadThread();
-  }, [threadIdParam, getThreadState, loadBranchesFromHistory]);
+  }, [threadIdParam, getThreadState]);
 
   const handleNewChat = useCallback(() => {
     startNewChat();
@@ -95,19 +85,7 @@ export function ChatContainer() {
     [sendMessage]
   );
 
-  const handleRegenerate = useCallback(() => {
-    regenerate();
-  }, [regenerate]);
-
-  const handleEditMessage = useCallback(
-    (messageId: string, newText: string) => {
-      editMessage(messageId, newText);
-    },
-    [editMessage]
-  );
-
-  // Include editing/regenerating states to prevent empty state flash during operations
-  const hasMessages = messages.length > 0 || isEditing || isRegenerating;
+  const hasMessages = messages.length > 0;
 
   return (
     <div className="flex h-screen flex-col">
@@ -120,16 +98,6 @@ export function ChatContainer() {
               <ChatMessages
                 messages={messages}
                 status={status}
-                onRegenerate={handleRegenerate}
-                isRegenerating={isRegenerating}
-                isEditing={isEditing}
-                onEditMessage={handleEditMessage}
-                branches={branches}
-                branchIndices={branchIndices}
-                onSelectBranch={selectBranch}
-                humanBranches={humanBranches}
-                humanBranchIndices={humanBranchIndices}
-                onSelectHumanBranch={selectHumanBranch}
               />
             ) : (
               <ConversationEmptyState

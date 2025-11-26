@@ -17,6 +17,7 @@ export interface ToolInvocationPart {
 export type ExtendedMessagePart = UIMessage["parts"][number] | ToolInvocationPart;
 
 // Transform LangGraph messages to AI SDK UIMessage format
+// Note: Tool calls are not included - they're handled during streaming only
 export function transformLangGraphMessage(msg: LangGraphMessage): UIMessage {
   const parts: ExtendedMessagePart[] = [];
   const role = msg.type === "human" ? "user" : "assistant";
@@ -38,30 +39,6 @@ export function transformLangGraphMessage(msg: LangGraphMessage): UIMessage {
           type: "text",
           text: block.text,
         } as TextUIPart);
-      } else if (block.type === "tool_use") {
-        parts.push({
-          type: "tool-invocation",
-          toolCallId: block.id,
-          toolName: block.name,
-          input: block.input,
-          state: "call",
-        } as ToolInvocationPart);
-      } else if (block.type === "tool_result") {
-        // Tool results are typically handled separately
-        const content =
-          typeof block.content === "string"
-            ? block.content
-            : JSON.stringify(block.content);
-
-        parts.push({
-          type: "tool-invocation",
-          toolCallId: block.tool_use_id,
-          toolName: "tool",
-          input: {},
-          state: "result",
-          output: content,
-          errorText: block.is_error ? content : undefined,
-        } as ToolInvocationPart);
       } else if (block.type === "image_url") {
         // Handle image_url blocks from LangGraph
         const url = block.image_url.url;
@@ -75,19 +52,8 @@ export function transformLangGraphMessage(msg: LangGraphMessage): UIMessage {
                      "image/png", // default
         } as FileUIPart);
       }
-    }
-  }
-
-  // Handle tool_calls on the message directly
-  if (msg.tool_calls && msg.tool_calls.length > 0) {
-    for (const toolCall of msg.tool_calls) {
-      parts.push({
-        type: "tool-invocation",
-        toolCallId: toolCall.id,
-        toolName: toolCall.name,
-        input: toolCall.args,
-        state: "call",
-      } as ToolInvocationPart);
+      // Note: tool_use and tool_result blocks are intentionally not included
+      // Tool calls are only rendered during streaming, not when loading from history
     }
   }
 

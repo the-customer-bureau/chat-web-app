@@ -13,43 +13,21 @@ import {
 } from "@/components/ai-elements/message";
 import { Loader } from "@/components/ai-elements/loader";
 import { MessageParts } from "./message-parts";
-import { Copy, RotateCcw, ChevronLeft, ChevronRight, Pencil, X, Check } from "lucide-react";
+import { Copy, Pencil, X, Check } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import type { BranchesState, BranchIndexState } from "@/hooks/use-langgraph-chat";
-import { findPrecedingUserMessageId } from "@/lib/message-utils";
 
 interface ChatMessagesProps {
   messages: UIMessage[];
   status: ChatStatus;
-  onRegenerate?: () => void;
-  isRegenerating?: boolean;
-  isEditing?: boolean;
   onEditMessage?: (messageId: string, newText: string) => void;
-  // Branching props (assistant)
-  branches?: BranchesState;
-  branchIndices?: BranchIndexState;
-  onSelectBranch?: (userMessageId: string, branchIndex: number) => void;
-  // Branching props (human)
-  humanBranches?: BranchesState;
-  humanBranchIndices?: BranchIndexState;
-  onSelectHumanBranch?: (positionKey: string, branchIndex: number) => void;
 }
 
 export function ChatMessages({
   messages,
   status,
-  onRegenerate,
-  isRegenerating = false,
-  isEditing = false,
   onEditMessage,
-  branches = {},
-  branchIndices = {},
-  onSelectBranch,
-  humanBranches = {},
-  humanBranchIndices = {},
-  onSelectHumanBranch,
 }: ChatMessagesProps) {
   const isStreaming = status === "streaming";
   const isSubmitted = status === "submitted";
@@ -100,34 +78,13 @@ export function ChatMessages({
         const isAssistant = message.role === "assistant";
         const isCurrentlyStreaming = isLast && isAssistant && isStreaming;
 
-        // Get branching info for assistant messages
-        const precedingUserMessageId = isAssistant ? findPrecedingUserMessageId(messages, index) : undefined;
-        const messageBranches = precedingUserMessageId ? branches[precedingUserMessageId] || [] : [];
-        const currentBranchIndex = precedingUserMessageId ? branchIndices[precedingUserMessageId] || 0 : 0;
-        const hasBranches = messageBranches.length > 1;
-
-        // Get branching info for human messages
-        const humanMessagePosition = !isAssistant
-          ? messages.slice(0, index + 1).filter(m => m.role === "user").length
-          : 0;
-        const humanPositionKey = `human-${humanMessagePosition}`;
-        const humanMessageBranches = !isAssistant ? humanBranches[humanPositionKey] || [] : [];
-        const currentHumanBranchIndex = !isAssistant ? humanBranchIndices[humanPositionKey] || 0 : 0;
-        const hasHumanBranches = humanMessageBranches.length > 1;
-
         // Get file attachments for user messages
         const fileAttachments = message.parts.filter(
           (p): p is FileUIPart => p.type === "file"
         );
 
-        // Use stable keys to prevent remounting when switching branches
-        // For assistant messages, use preceding user message ID; for user messages, use position key
-        const stableKey = isAssistant
-          ? `assistant-${precedingUserMessageId || index}`
-          : humanPositionKey;
-
         return (
-          <Message key={stableKey} from={message.role}>
+          <Message key={message.id} from={message.role}>
             {/* File attachments for user messages */}
             {message.role === "user" && fileAttachments.length > 0 && (
               <MessageAttachments>
@@ -152,8 +109,8 @@ export function ChatMessages({
                     parts={message.parts}
                     isStreaming={isCurrentlyStreaming}
                   />
-                  {/* Show loader while streaming */}
-                  {isCurrentlyStreaming && message.parts.length === 0 && (
+                  {/* Show loader while streaming until text content appears */}
+                  {isCurrentlyStreaming && !message.parts.some(p => p.type === "text") && (
                     <Loader />
                   )}
                 </>
@@ -203,97 +160,18 @@ export function ChatMessages({
             {/* Actions for assistant messages */}
             {isAssistant && !isCurrentlyStreaming && message.parts.length > 0 && (
               <MessageActions>
-                {/* Branch navigation */}
-                {hasBranches && precedingUserMessageId && onSelectBranch && (
-                  <div className="flex items-center gap-1 mr-2">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6"
-                      onClick={() => {
-                        const newIndex = currentBranchIndex > 0 ? currentBranchIndex - 1 : messageBranches.length - 1;
-                        onSelectBranch(precedingUserMessageId, newIndex);
-                      }}
-                      disabled={messageBranches.length <= 1}
-                    >
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                      <span className="sr-only">Previous version</span>
-                    </Button>
-                    <span className="text-xs text-muted-foreground min-w-[3rem] text-center">
-                      {currentBranchIndex + 1} / {messageBranches.length}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6"
-                      onClick={() => {
-                        const newIndex = currentBranchIndex < messageBranches.length - 1 ? currentBranchIndex + 1 : 0;
-                        onSelectBranch(precedingUserMessageId, newIndex);
-                      }}
-                      disabled={messageBranches.length <= 1}
-                    >
-                      <ChevronRight className="h-3.5 w-3.5" />
-                      <span className="sr-only">Next version</span>
-                    </Button>
-                  </div>
-                )}
-
                 <MessageAction
                   tooltip="Copy"
                   onClick={() => handleCopy(getMessageText(message))}
                 >
                   <Copy className="h-3.5 w-3.5" />
                 </MessageAction>
-                {isLast && onRegenerate && (
-                  <MessageAction
-                    tooltip="Regenerate"
-                    onClick={onRegenerate}
-                    disabled={isRegenerating}
-                  >
-                    <RotateCcw className={`h-3.5 w-3.5 ${isRegenerating ? "animate-spin" : ""}`} />
-                  </MessageAction>
-                )}
               </MessageActions>
             )}
 
             {/* Actions for user messages */}
             {!isAssistant && editingMessageId !== message.id && (
               <MessageActions className="ml-auto">
-                {/* Human message version navigation */}
-                {hasHumanBranches && onSelectHumanBranch && (
-                  <div className="flex items-center gap-1 mr-2">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6"
-                      onClick={() => {
-                        const newIndex = currentHumanBranchIndex > 0 ? currentHumanBranchIndex - 1 : humanMessageBranches.length - 1;
-                        onSelectHumanBranch(humanPositionKey, newIndex);
-                      }}
-                      disabled={humanMessageBranches.length <= 1}
-                    >
-                      <ChevronLeft className="h-3.5 w-3.5" />
-                      <span className="sr-only">Previous version</span>
-                    </Button>
-                    <span className="text-xs text-muted-foreground min-w-[3rem] text-center">
-                      {currentHumanBranchIndex + 1} / {humanMessageBranches.length}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6"
-                      onClick={() => {
-                        const newIndex = currentHumanBranchIndex < humanMessageBranches.length - 1 ? currentHumanBranchIndex + 1 : 0;
-                        onSelectHumanBranch(humanPositionKey, newIndex);
-                      }}
-                      disabled={humanMessageBranches.length <= 1}
-                    >
-                      <ChevronRight className="h-3.5 w-3.5" />
-                      <span className="sr-only">Next version</span>
-                    </Button>
-                  </div>
-                )}
-
                 <MessageAction
                   tooltip="Copy"
                   onClick={() => handleCopy(getMessageText(message))}
@@ -314,8 +192,8 @@ export function ChatMessages({
         );
       })}
 
-      {/* Show loader when waiting for response OR during regeneration/editing */}
-      {(isSubmitted || isRegenerating || isEditing) && (
+      {/* Show loader when waiting for response */}
+      {isSubmitted && (
         <Message from="assistant">
           <MessageContent>
             <Loader />

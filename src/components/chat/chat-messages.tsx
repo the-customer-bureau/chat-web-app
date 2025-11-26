@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { BranchesState, BranchIndexState } from "@/hooks/use-langgraph-chat";
+import { findPrecedingUserMessageId } from "@/lib/message-utils";
 
 interface ChatMessagesProps {
   messages: UIMessage[];
@@ -25,7 +26,6 @@ interface ChatMessagesProps {
   onRegenerate?: () => void;
   isRegenerating?: boolean;
   isEditing?: boolean;
-  showLoadingSkeleton?: boolean;
   onEditMessage?: (messageId: string, newText: string) => void;
   // Branching props (assistant)
   branches?: BranchesState;
@@ -43,7 +43,6 @@ export function ChatMessages({
   onRegenerate,
   isRegenerating = false,
   isEditing = false,
-  showLoadingSkeleton = false,
   onEditMessage,
   branches = {},
   branchIndices = {},
@@ -94,16 +93,6 @@ export function ChatMessages({
     }
   };
 
-  // Helper to find the user message ID that precedes an assistant message
-  const findPrecedingUserMessageId = (assistantIndex: number): string | undefined => {
-    for (let i = assistantIndex - 1; i >= 0; i--) {
-      if (messages[i].role === "user") {
-        return messages[i].id;
-      }
-    }
-    return undefined;
-  };
-
   return (
     <div className="flex flex-col gap-6">
       {messages.map((message, index) => {
@@ -112,7 +101,7 @@ export function ChatMessages({
         const isCurrentlyStreaming = isLast && isAssistant && isStreaming;
 
         // Get branching info for assistant messages
-        const precedingUserMessageId = isAssistant ? findPrecedingUserMessageId(index) : undefined;
+        const precedingUserMessageId = isAssistant ? findPrecedingUserMessageId(messages, index) : undefined;
         const messageBranches = precedingUserMessageId ? branches[precedingUserMessageId] || [] : [];
         const currentBranchIndex = precedingUserMessageId ? branchIndices[precedingUserMessageId] || 0 : 0;
         const hasBranches = messageBranches.length > 1;
@@ -326,7 +315,7 @@ export function ChatMessages({
       })}
 
       {/* Show loader when waiting for response OR during regeneration/editing */}
-      {(isSubmitted || showLoadingSkeleton) && (
+      {(isSubmitted || isRegenerating || isEditing) && (
         <Message from="assistant">
           <MessageContent>
             <Loader />

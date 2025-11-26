@@ -7,6 +7,33 @@ import { ChainOfThought, ChainOfThoughtStep, ChainOfThoughtContent } from "@/com
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-elements/reasoning";
 import type { ToolInvocationPart } from "@/lib/stream-adapter";
 
+// Tool part type that handles LangGraph tool invocation format
+// The AI SDK passes these through the parts array with type "tool-invocation"
+type ToolPart = ToolInvocationPart & { type: "tool-invocation" };
+
+function getToolName(part: ToolPart): string {
+  return part.toolName;
+}
+
+function getToolState(part: ToolPart): "input-streaming" | "input-available" | "output-available" {
+  const state = part.state;
+  if (state === "streaming") return "input-streaming";
+  if (state === "result") return "output-available";
+  return "input-available";
+}
+
+function getToolInput(part: ToolPart): unknown {
+  return part.input;
+}
+
+function getToolOutput(part: ToolPart): unknown {
+  return part.output;
+}
+
+function getToolError(part: ToolPart): string | undefined {
+  return part.errorText;
+}
+
 interface MessagePartsProps {
   parts: UIMessage["parts"];
   isStreaming?: boolean;
@@ -132,26 +159,26 @@ export function MessageParts({ parts, isStreaming = false }: MessagePartsProps) 
           }
 
           case "tool-invocation": {
-            const toolPart = part as unknown as ToolInvocationPart;
+            // Handle LangGraph tool invocation format
+            const toolPart = part as unknown as ToolPart;
+            const toolName = getToolName(toolPart);
+            const toolState = getToolState(toolPart);
+            const toolInput = getToolInput(toolPart);
+            const toolOutput = getToolOutput(toolPart);
+            const toolError = getToolError(toolPart);
             return (
               <Tool key={key} defaultOpen={false}>
                 <ToolHeader
-                  title={toolPart.toolName}
-                  type={`tool-invocation-${toolPart.toolName}`}
-                  state={
-                    toolPart.state === "streaming"
-                      ? "input-streaming"
-                      : toolPart.state === "result"
-                      ? "output-available"
-                      : "input-available"
-                  }
+                  title={toolName}
+                  type={`tool-invocation-${toolName}`}
+                  state={toolState}
                 />
                 <ToolContent>
-                  <ToolInput input={toolPart.input} />
-                  {toolPart.state === "result" && (
+                  <ToolInput input={toolInput} />
+                  {toolState === "output-available" && (
                     <ToolOutput
-                      output={toolPart.output}
-                      errorText={toolPart.errorText}
+                      output={toolOutput}
+                      errorText={toolError}
                     />
                   )}
                 </ToolContent>

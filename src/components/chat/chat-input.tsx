@@ -16,6 +16,7 @@ import {
   PromptInputActionMenuContent,
   PromptInputActionAddAttachments,
   PromptInputSpeechButton,
+  usePromptInputAttachments,
   type PromptInputMessage,
 } from "@/components/ai-elements/prompt-input";
 import { Suggestions, Suggestion } from "@/components/ai-elements/suggestion";
@@ -34,6 +35,28 @@ const PLACEHOLDER_SUGGESTIONS = [
   "Help me write code",
   "Summarize this for me",
 ];
+
+// Custom submit button that checks attachments context
+function ChatSubmitButton({
+  disabled,
+  status,
+  text,
+}: {
+  disabled?: boolean;
+  status: ChatStatus;
+  text: string;
+}) {
+  const attachments = usePromptInputAttachments();
+  const isStreaming = status === "streaming";
+  const hasContent = text.trim().length > 0 || attachments.files.length > 0;
+
+  return (
+    <PromptInputSubmit
+      disabled={disabled || isStreaming || !hasContent}
+      status={status}
+    />
+  );
+}
 
 export function ChatInput({ onSubmit, status, disabled }: ChatInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -108,10 +131,7 @@ export function ChatInput({ onSubmit, status, disabled }: ChatInputProps) {
               textareaRef={textareaRef}
             />
           </PromptInputTools>
-          <PromptInputSubmit
-            disabled={disabled || (!text && !isLoading)}
-            status={status}
-          />
+          <ChatSubmitButton disabled={disabled} status={status} text={text} />
         </PromptInputFooter>
       </PromptInput>
     </div>

@@ -32,12 +32,13 @@ This is a Next.js 16 chat application connecting to a LangGraph Cloud deployment
 
 - `src/app/api/chat/` - Main chat endpoint with LangGraph streaming
 - `src/app/api/threads/` - Thread CRUD operations (list, create, delete, get state, search)
-- `src/app/api/upload/` - File upload handling
 - `src/components/ai-elements/` - AI-specific UI (message, prompt-input, code-block, tool, chain-of-thought)
 - `src/components/chat/` - Chat orchestration (chat-container.tsx is the main coordinator)
 - `src/hooks/useLangGraphChat.ts` - Custom hook wrapping AI SDK with thread session management
 - `src/lib/langgraph-client.ts` - LangGraph Client initialization
 - `src/lib/stream-adapter.ts` - Message format transformation
+- `src/lib/langgraph-stream.ts` - Shared stream processing utility
+- `src/lib/message-utils.ts` - Shared message helper functions
 
 ### Environment Variables
 
@@ -52,3 +53,10 @@ This is a Next.js 16 chat application connecting to a LangGraph Cloud deployment
 - next-themes for dark mode
 - Shiki for code highlighting
 - Path alias: `@/*` → `./src/*`
+
+### Architectural Notes
+
+- **AI Elements:** Components in `src/components/ai-elements/` are local copies (like shadcn/ui), not npm imports. Update via `npx ai-elements@latest add <component>`
+- **Branching:** AI SDK does not support branching natively. Custom implementation uses LangGraph checkpoints to enable message regeneration and edit history
+- **Stream Processing:** Custom stream adapter (`src/lib/stream-adapter.ts`) transforms LangGraph message format to AI SDK UIMessage format. Shared processing logic in `src/lib/langgraph-stream.ts`
+- **Attachments:** File attachments are converted to data URLs client-side before sending to LangGraph

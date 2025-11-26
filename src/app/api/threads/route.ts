@@ -97,16 +97,8 @@ export async function POST(request: NextRequest) {
     if (action === "search") {
       const threads = await listThreads(client, 50, 0);
 
-      // Filter by query if provided (client-side filtering for simplicity)
-      let filtered = threads;
-      if (query) {
-        const lowerQuery = query.toLowerCase();
-        // We would need to fetch state for each thread to search content
-        // For now, return all threads
-      }
-
       const threadListWithNulls = await Promise.all(
-        filtered.map(async (thread) => {
+        threads.map(async (thread) => {
           let preview = "";
 
           try {

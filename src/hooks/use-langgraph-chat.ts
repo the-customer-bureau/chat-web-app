@@ -4,6 +4,8 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage, type FileUIPart } from "ai";
 import { useCallback, useState, useEffect, useMemo, useRef } from "react";
 import { nanoid } from "nanoid";
+import { findPrecedingUserMessageId, fetchCheckpointHistory } from "@/lib/message-utils";
+import { transformLangGraphMessages } from "@/lib/stream-adapter";
 
 interface UseLangGraphChatOptions {
   initialThreadId?: string;
@@ -45,53 +47,6 @@ export function useLangGraphChat({
   const chatId = chatIdRef.current;
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
-
-  // Separate state for showing the loading skeleton with minimum display time
-  const [showLoadingSkeleton, setShowLoadingSkeleton] = useState(false);
-  const loadingStartTimeRef = useRef<number>(0);
-  const loadingHideRequestedRef = useRef<boolean>(false);
-  const MINIMUM_LOADING_TIME = 500; // ms
-
-  // Helper to show loading skeleton
-  const showLoading = useCallback(() => {
-    loadingStartTimeRef.current = Date.now();
-    loadingHideRequestedRef.current = false;
-    setShowLoadingSkeleton(true);
-  }, []);
-
-  // Helper to hide loading skeleton with minimum display time
-  const hideLoading = useCallback(() => {
-    if (loadingHideRequestedRef.current) return;
-    loadingHideRequestedRef.current = true;
-
-    const elapsed = Date.now() - loadingStartTimeRef.current;
-    const remaining = MINIMUM_LOADING_TIME - elapsed;
-    if (remaining > 0) {
-      setTimeout(() => setShowLoadingSkeleton(false), remaining);
-    } else {
-      setShowLoadingSkeleton(false);
-    }
-  }, []);
-
-  // Helper to set regenerating state and skeleton visibility
-  const setIsRegeneratingWithMinTime = useCallback((value: boolean) => {
-    setIsRegenerating(value);
-    if (value) {
-      showLoading();
-    } else {
-      hideLoading();
-    }
-  }, [showLoading, hideLoading]);
-
-  // Helper to set editing state and skeleton visibility
-  const setIsEditingWithMinTime = useCallback((value: boolean) => {
-    setIsEditing(value);
-    if (value) {
-      showLoading();
-    } else {
-      hideLoading();
-    }
-  }, [showLoading, hideLoading]);
 
   // Branching state: stores alternative responses for each user message (assistant branches)
   const [branches, setBranches] = useState<BranchesState>({});
@@ -225,22 +180,6 @@ export function useLangGraphChat({
     chatIdRef.current = nanoid();
   }, [chat]);
 
-  const loadThread = useCallback((newThreadId: string, messages: UIMessage[] = []) => {
-    setThreadId(newThreadId);
-    // Note: To properly reload messages, we'd need to reinitialize the hook
-    // This is a simplified version
-  }, []);
-
-  // Helper to find the user message ID that precedes an assistant message
-  const findPrecedingUserMessageId = useCallback((messages: UIMessage[], assistantIndex: number): string | undefined => {
-    for (let i = assistantIndex - 1; i >= 0; i--) {
-      if (messages[i].role === "user") {
-        return messages[i].id;
-      }
-    }
-    return undefined;
-  }, []);
-
   // Regenerate the last assistant message using LangGraph checkpoints
   const regenerate = useCallback(async () => {
     const { messages, setMessages } = chat;
@@ -298,19 +237,11 @@ export function useLangGraphChat({
     setMessages(newMessages);
 
     // Show loading state AFTER removing message so skeleton replaces it
-    setIsRegeneratingWithMinTime(true);
-
-    // Give React a chance to render the loading state before continuing with async work
-    // This ensures the skeleton is visible to the user
-    await new Promise(resolve => setTimeout(resolve, 0));
+    setIsRegenerating(true);
 
     try {
       // Fetch checkpoint history to find the checkpoint before the AI response
-      const historyResponse = await fetch(`/api/threads/${threadId}/history?limit=10`);
-      if (!historyResponse.ok) {
-        throw new Error("Failed to fetch checkpoint history");
-      }
-      const { history } = await historyResponse.json();
+      const history = await fetchCheckpointHistory(threadId);
 
       // Find checkpoint where the last message is from the user (before AI responded)
       // Checkpoints are ordered newest first, so we look for one with user as last message
@@ -328,7 +259,7 @@ export function useLangGraphChat({
 
       if (!targetCheckpointId) {
         console.error("Could not find suitable checkpoint for regeneration");
-        setIsRegeneratingWithMinTime(false);
+        setIsRegenerating(false);
         return;
       }
 
@@ -379,7 +310,7 @@ export function useLangGraphChat({
             if (parsed.type === "text-delta" && parsed.delta) {
               // Hide skeleton once text starts streaming
               if (accumulatedText === "") {
-                setIsRegeneratingWithMinTime(false);
+                setIsRegenerating(false);
               }
 
               accumulatedText += parsed.delta;
@@ -431,9 +362,9 @@ export function useLangGraphChat({
     } catch (error) {
       console.error("Regenerate error:", error);
     } finally {
-      setIsRegeneratingWithMinTime(false);
+      setIsRegenerating(false);
     }
-  }, [chat, threadId, branches, setIsRegeneratingWithMinTime]);
+  }, [chat, threadId, branches, setIsRegenerating]);
 
   // Select a specific branch for a user message
   const selectBranch = useCallback((userMessageId: string, branchIndex: number) => {
@@ -462,7 +393,7 @@ export function useLangGraphChat({
     });
 
     setMessages(newMessages);
-  }, [chat, findPrecedingUserMessageId]);
+  }, [chat]);
 
   // Get branches for a specific user message
   const getBranches = useCallback((userMessageId: string) => {
@@ -477,11 +408,8 @@ export function useLangGraphChat({
   // Load branches from checkpoint history when loading a thread
   const loadBranchesFromHistory = useCallback(async (loadThreadId: string) => {
     try {
-      const response = await fetch(`/api/threads/${loadThreadId}/history?limit=50`);
-      if (!response.ok) return;
-
-      const { history } = await response.json();
-      if (!history || history.length === 0) return;
+      const history = await fetchCheckpointHistory(loadThreadId);
+      if (history.length === 0) return;
 
       // History is returned newest-first; work oldest-first so branch arrays match conversation order
       const chronologicalHistory = [...history].reverse();
@@ -490,7 +418,7 @@ export function useLangGraphChat({
       // This ensures AI responses are only grouped with their specific human message variant
       const checkpointsByHumanKey: Record<string, Array<{
         checkpointId: string;
-        messages: Array<{ type: string; content: string; id?: string }>;
+        messages: Array<{ type: string; content: string | object; id?: string }>;
         humanContent: string;
       }>> = {};
 
@@ -700,166 +628,143 @@ export function useLangGraphChat({
     // This ensures the skeleton is visible immediately when user saves edit
     const truncatedMessages = messages.slice(0, messageIndex);
     setMessages(truncatedMessages);
-    setIsEditingWithMinTime(true);
-
-    // Give React a chance to render the loading state
-    await new Promise(resolve => setTimeout(resolve, 0));
+    setIsEditing(true);
 
     // Find checkpoint to restore to (before this user message)
     if (threadId) {
       try {
-        const historyResponse = await fetch(`/api/threads/${threadId}/history?limit=20`);
-        if (historyResponse.ok) {
-          const { history } = await historyResponse.json();
+        const history = await fetchCheckpointHistory(threadId);
 
-          // Count how many human messages come before the one we're editing
-          const humanMessagesBefore = messages.slice(0, messageIndex).filter(m => m.role === "user").length;
+        // Count how many human messages come before the one we're editing
+        const humanMessagesBefore = messages.slice(0, messageIndex).filter(m => m.role === "user").length;
 
-          // Find checkpoint with that many human messages
-          let targetCheckpointId: string | null = null;
-          for (const checkpoint of history) {
-            const checkpointMessages = checkpoint.values?.messages || [];
-            const humanCount = checkpointMessages.filter((m: { type: string }) => m.type === "human").length;
-            if (humanCount === humanMessagesBefore) {
-              targetCheckpointId = checkpoint.checkpoint_id;
-              break;
-            }
+        // Find checkpoint with that many human messages
+        let targetCheckpointId: string | null = null;
+        for (const checkpoint of history) {
+          const checkpointMessages = checkpoint.values?.messages || [];
+          const humanCount = checkpointMessages.filter((m: { type: string }) => m.type === "human").length;
+          if (humanCount === humanMessagesBefore) {
+            targetCheckpointId = checkpoint.checkpoint_id;
+            break;
+          }
+        }
+
+        if (targetCheckpointId) {
+          // Send the edited message with the checkpoint
+          const response = await fetch("/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              threadId,
+              checkpointId: targetCheckpointId,
+              message: { text: newText },
+            }),
+          });
+
+          if (!response.ok || !response.body) {
+            setIsEditing(false);
+            throw new Error("Edit request failed");
           }
 
-          if (targetCheckpointId) {
-            // Note: messages already truncated above
+          // Capture thread ID from response if present
+          const responseThreadId = response.headers.get("X-Thread-Id");
+          if (responseThreadId) {
+            setThreadId(responseThreadId);
+          }
 
-            // Send the edited message with the checkpoint
-            const response = await fetch("/api/chat", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                threadId,
-                checkpointId: targetCheckpointId,
-                message: { text: newText },
-              }),
-            });
+          // Add the edited user message
+          const newUserMessageId = nanoid();
+          const newUserMessage: UIMessage = {
+            id: newUserMessageId,
+            role: "user",
+            parts: [{ type: "text", text: newText }],
+          };
 
-            if (!response.ok || !response.body) {
-              setIsEditingWithMinTime(false);
-              throw new Error("Edit request failed");
-            }
-
-            // Capture thread ID from response if present
-            const responseThreadId = response.headers.get("X-Thread-Id");
-            if (responseThreadId) {
-              setThreadId(responseThreadId);
-            }
-
-            // Add the edited user message
-            const newUserMessageId = nanoid();
-            const newUserMessage: UIMessage = {
-              id: newUserMessageId,
-              role: "user",
-              parts: [{ type: "text", text: newText }],
-            };
-
-            // Add the new user message to human branches
-            setHumanBranches(prev => {
-              const prevBranches = prev[positionKey] || [];
-              const newState = {
-                ...prev,
-                [positionKey]: [...prevBranches, newUserMessage],
-              };
-              humanBranchesRef.current = newState;
-              return newState;
-            });
-
-            // Update branch index to point to the new version
-            // Calculate the correct index based on what we added:
-            // - If original was already saved: we only added 1 new message, so index = existingHumanBranches.length
-            // - If original wasn't saved: we added 2 messages (original + new), so index = existingHumanBranches.length + 1
-            const newHumanBranchIndex = originalHumanAlreadySaved
-              ? existingHumanBranches.length
-              : existingHumanBranches.length + 1;
-
-            setHumanBranchIndices(prev => ({
+          // Add the new user message to human branches
+          setHumanBranches(prev => {
+            const prevBranches = prev[positionKey] || [];
+            const newState = {
               ...prev,
-              [positionKey]: newHumanBranchIndex,
-            }));
+              [positionKey]: [...prevBranches, newUserMessage],
+            };
+            humanBranchesRef.current = newState;
+            return newState;
+          });
 
-            // Process the stream
-            const newAssistantMessageId = nanoid();
-            let accumulatedText = "";
+          // Update branch index to point to the new version
+          const newHumanBranchIndex = originalHumanAlreadySaved
+            ? existingHumanBranches.length
+            : existingHumanBranches.length + 1;
 
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = "";
+          setHumanBranchIndices(prev => ({
+            ...prev,
+            [positionKey]: newHumanBranchIndex,
+          }));
 
-            // Add user message immediately
-            setMessages([...truncatedMessages, newUserMessage]);
+          // Process the stream
+          const newAssistantMessageId = nanoid();
+          let accumulatedText = "";
 
-            while (true) {
-              const { done, value } = await reader.read();
-              if (done) break;
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
 
-              buffer += decoder.decode(value, { stream: true });
-              const lines = buffer.split("\n");
-              buffer = lines.pop() || "";
+          // Add user message immediately
+          setMessages([...truncatedMessages, newUserMessage]);
 
-              for (const line of lines) {
-                if (!line.trim()) continue;
-                if (!line.startsWith("data: ")) continue;
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
 
-                const jsonStr = line.slice(6);
-                if (jsonStr === "[DONE]") continue;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() || "";
 
-                try {
-                  const parsed = JSON.parse(jsonStr);
-                  if (parsed.type === "text-delta" && parsed.delta) {
-                    // Hide loading indicator once text starts streaming
-                    if (accumulatedText === "") {
-                      setIsEditingWithMinTime(false);
-                    }
-                    accumulatedText += parsed.delta;
-                    setMessages([
-                      ...truncatedMessages,
-                      newUserMessage,
-                      {
-                        id: newAssistantMessageId,
-                        role: "assistant" as const,
-                        parts: [{ type: "text" as const, text: accumulatedText }],
-                      },
-                    ]);
+            for (const line of lines) {
+              if (!line.trim()) continue;
+              if (!line.startsWith("data: ")) continue;
+
+              const jsonStr = line.slice(6);
+              if (jsonStr === "[DONE]") continue;
+
+              try {
+                const parsed = JSON.parse(jsonStr);
+                if (parsed.type === "text-delta" && parsed.delta) {
+                  // Hide loading indicator once text starts streaming
+                  if (accumulatedText === "") {
+                    setIsEditing(false);
                   }
-                } catch {
-                  // Skip unparseable lines
+                  accumulatedText += parsed.delta;
+                  setMessages([
+                    ...truncatedMessages,
+                    newUserMessage,
+                    {
+                      id: newAssistantMessageId,
+                      role: "assistant" as const,
+                      parts: [{ type: "text" as const, text: accumulatedText }],
+                    },
+                  ]);
                 }
+              } catch {
+                // Skip unparseable lines
               }
             }
-
-            setIsEditingWithMinTime(false);
-            return;
           }
+
+          setIsEditing(false);
+          return;
         }
       } catch (error) {
         console.error("Failed to edit with checkpoint:", error);
-        setIsEditingWithMinTime(false);
+        setIsEditing(false);
       }
     }
 
-    // Fallback: just update the message locally and re-submit
-    // Note: messages already truncated above, use that reference
-    const editedMessage: UIMessage = {
-      ...message,
-      parts: [{ type: "text", text: newText }],
-    };
-
-    setMessages([...truncatedMessages, editedMessage]);
-
-    // Re-submit using the chat's sendMessage - this will trigger isSubmitted state
-    // which shows the skeleton via the standard AI SDK flow
-    setIsEditingWithMinTime(false);
-    chat.sendMessage({
-      role: "user",
-      parts: [{ type: "text", text: newText }],
-    });
-  }, [chat, threadId, humanBranches, setIsEditingWithMinTime]);
+    // If we reach here, no checkpoint was found - restore original messages and log error
+    setMessages(messages);
+    setIsEditing(false);
+    console.error("Failed to edit message: no suitable checkpoint found");
+  }, [chat, threadId, humanBranches]);
 
   // Select a specific human message branch - loads conversation from that checkpoint
   const selectHumanBranch = useCallback(async (positionKey: string, branchIndex: number) => {
@@ -881,11 +786,8 @@ export function useLangGraphChat({
 
     try {
       // Fetch checkpoint history to find the checkpoint for this branch
-      const historyResponse = await fetch(`/api/threads/${threadId}/history?limit=50`);
-      if (!historyResponse.ok) return;
-
-      const { history } = await historyResponse.json();
-      if (!history || history.length === 0) return;
+      const history = await fetchCheckpointHistory(threadId);
+      if (history.length === 0) return;
 
       // Find the checkpoint that matches this human message branch
       const targetMessage = branchMessages[branchIndex];
@@ -907,8 +809,10 @@ export function useLangGraphChat({
 
           if (humanContent === targetContent) {
             // Found the checkpoint - load conversation from it
-            const { transformLangGraphMessages } = await import("@/lib/stream-adapter");
-            const uiMessages = transformLangGraphMessages(checkpointMessages);
+            // Cast to LangGraphMessage[] since we know the API returns this shape
+            const uiMessages = transformLangGraphMessages(
+              checkpointMessages as import("@/types").LangGraphMessage[]
+            );
             chat.setMessages(uiMessages);
             return;
           }
@@ -924,12 +828,10 @@ export function useLangGraphChat({
     threadId,
     setThreadId,
     startNewChat,
-    loadThread,
     regenerate,
     isRegenerating,
     isEditing,
     editMessage,
-    showLoadingSkeleton, // For displaying loading indicator with minimum visible time
     // Branching (assistant)
     branches,
     branchIndices,

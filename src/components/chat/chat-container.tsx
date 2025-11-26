@@ -34,7 +34,6 @@ export function ChatContainer() {
     isRegenerating,
     isEditing,
     editMessage,
-    showLoadingSkeleton,
     threadId,
     startNewChat,
     // Branching (assistant)
@@ -108,7 +107,7 @@ export function ChatContainer() {
   );
 
   // Include editing/regenerating states to prevent empty state flash during operations
-  const hasMessages = messages.length > 0 || isEditing || isRegenerating || showLoadingSkeleton;
+  const hasMessages = messages.length > 0 || isEditing || isRegenerating;
 
   return (
     <div className="flex h-screen flex-col">
@@ -124,7 +123,6 @@ export function ChatContainer() {
                 onRegenerate={handleRegenerate}
                 isRegenerating={isRegenerating}
                 isEditing={isEditing}
-                showLoadingSkeleton={showLoadingSkeleton}
                 onEditMessage={handleEditMessage}
                 branches={branches}
                 branchIndices={branchIndices}

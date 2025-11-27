@@ -224,6 +224,7 @@ export default function HistoryPage() {
                   onChange={handleSearchChange}
                   onKeyDown={handleSearchKeyDown}
                   className="pl-10 pr-10"
+                  autoFocus
                 />
                 {searchQuery && (
                   <button

@@ -38,7 +38,7 @@ export function PageToolbar({ buttons, className }: PageToolbarProps) {
         const buttonClasses = cn(
           "flex items-center gap-2 px-3 py-2 rounded-lg text-sm",
           "text-muted-foreground hover:text-foreground",
-          "hover:bg-muted/50 transition-colors",
+          "hover:bg-neutral-200 dark:hover:bg-muted/50 transition-colors",
           button.variant === "destructive" &&
             "hover:text-destructive hover:bg-destructive/10",
           button.disabled && "opacity-40 pointer-events-none"

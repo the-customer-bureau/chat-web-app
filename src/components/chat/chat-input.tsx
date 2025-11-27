@@ -145,6 +145,7 @@ export function ChatInput({
             value={text}
             placeholder="Ask me anything..."
             disabled={disabled || isLoading}
+            autoFocus
           />
         </PromptInputBody>
         <PromptInputFooter>

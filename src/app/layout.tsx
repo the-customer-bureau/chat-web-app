@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/providers/theme-provider";
 import { ChatSettingsProvider } from "@/contexts/chat-settings-context";
 import { TopNav } from "@/components/layout/top-nav";
+import { GlobalShortcuts } from "@/components/global-shortcuts";
 import { Toaster } from "sonner";
 import "./globals.css";
 
@@ -34,6 +35,7 @@ export default function RootLayout({
         <ThemeProvider>
           <ChatSettingsProvider>
             <TopNav />
+            <GlobalShortcuts />
             <div className="relative flex min-h-screen flex-col">
               {children}
             </div>

@@ -33,7 +33,6 @@ interface NavItem {
 export function TopNav() {
   const pathname = usePathname();
   const router = useRouter();
-  const [isHovered, setIsHovered] = useState(false);
   const [pressedKey, setPressedKey] = useState<string | null>(null);
   const [indicatorStyle, setIndicatorStyle] = useState<{ left: number; width: number } | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
@@ -81,10 +80,16 @@ export function TopNav() {
   // Update indicator position when active item changes
   useLayoutEffect(() => {
     const activeHref = getActiveHref();
-    if (!activeHref || !navRef.current) return;
+    if (!activeHref || !navRef.current) {
+      setIndicatorStyle(null);
+      return;
+    }
 
     const activeElement = itemRefs.current.get(activeHref);
-    if (!activeElement) return;
+    if (!activeElement) {
+      setIndicatorStyle(null);
+      return;
+    }
 
     const navRect = navRef.current.getBoundingClientRect();
     const activeRect = activeElement.getBoundingClientRect();
@@ -108,20 +113,16 @@ export function TopNav() {
   // Handle keyboard navigation
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
-      // Don't trigger if user is typing in an input or textarea
-      if (
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement ||
-        (e.target instanceof HTMLElement && e.target.isContentEditable)
-      ) {
-        return;
-      }
-
-      // Check for hotkey matches (with Cmd/Ctrl modifier)
-      if (e.metaKey || e.ctrlKey) {
-        const item = navItems.find((item) => item.hotkey === e.key);
-        if (item) {
+      // Check for hotkey matches (with Option/Alt modifier)
+      // Use e.code for number keys since Option+number produces special chars on Mac
+      if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+        const keyPressed = e.code.startsWith("Digit")
+          ? e.code.replace("Digit", "")
+          : e.key.toLowerCase();
+        const item = navItems.find((item) => item.hotkey === keyPressed);
+        if (item && item.hotkey) {
           e.preventDefault();
+          e.stopPropagation();
           setPressedKey(item.hotkey);
           router.push(item.href);
           // Clear pressed state after animation
@@ -133,53 +134,21 @@ export function TopNav() {
   );
 
   useEffect(() => {
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    // Use capture phase to handle shortcuts before input elements
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [handleKeyDown]);
 
   return (
-    <nav
-      className="fixed top-4 left-1/2 z-50 -translate-x-1/2"
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-    >
-      {/* Animated blue glow effect */}
-      <div
-        className={cn(
-          "absolute inset-0 rounded-3xl blur-xl scale-110 transition-all duration-500 ease-out",
-          "bg-gradient-to-r from-blue-300/20 via-blue-500/20 to-blue-700/20",
-          "dark:from-blue-400/15 dark:via-blue-500/15 dark:to-blue-600/15",
-          "animate-[gradient-shift_8s_ease-in-out_infinite]",
-          isHovered ? "opacity-80 scale-115" : "opacity-60"
-        )}
-      />
-
-      {/* Secondary blue glow */}
-      <div
-        className={cn(
-          "absolute -inset-4 rounded-3xl blur-3xl transition-all duration-700 ease-out pointer-events-none",
-          "bg-gradient-to-r from-sky-300/15 via-blue-500/15 to-indigo-600/15",
-          "dark:from-sky-400/10 dark:via-blue-500/10 dark:to-indigo-500/10",
-          "animate-[gradient-shift_6s_ease-in-out_infinite_reverse]",
-          isHovered ? "opacity-70 scale-105" : "opacity-40 scale-100"
-        )}
-      />
-
+    <nav className="fixed top-4 left-1/2 z-50 -translate-x-1/2">
       {/* Glass container */}
       <div
         ref={navRef}
         className={cn(
           "relative flex items-center gap-2 px-2.5 py-2.5",
           "rounded-3xl",
-          "transition-all duration-300 ease-out",
-          // Glass effect - light mode
-          "bg-gradient-to-b from-white/80 to-white/60 backdrop-blur-2xl backdrop-saturate-200",
-          // Glass effect - dark mode (neutral gray, matching page background)
-          "dark:from-neutral-900/90 dark:to-neutral-900/80 dark:backdrop-blur-2xl dark:backdrop-saturate-150",
-          // Enhanced shadow for floating effect
-          "shadow-xl shadow-black/[0.1] dark:shadow-black/40",
-          // Hover enhancement
-          isHovered && "shadow-2xl shadow-black/[0.15] dark:shadow-black/50"
+          "bg-card dark:bg-neutral-800",
+          "shadow-2xl shadow-neutral-300 dark:shadow-black/70"
         )}
       >
         {/* Sliding active indicator */}
@@ -187,8 +156,8 @@ export function TopNav() {
           <div
             className={cn(
               "absolute top-2.5 bottom-2.5 rounded-2xl",
-              "bg-folio-blue",
-              "shadow-sm shadow-folio-blue/30",
+              "bg-gradient-to-b from-folio-blue to-blue-800 dark:from-folio-blue dark:to-blue-900",
+              "shadow-sm",
               "pointer-events-none",
               // Only enable transitions after initial position is set
               isInitialized && "transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]"
@@ -291,21 +260,6 @@ export function TopNav() {
           );
         })}
       </div>
-
-      {/* CSS for animated gradient */}
-      <style jsx>{`
-        @keyframes gradient-shift {
-          0%, 100% {
-            background-position: 0% 50%;
-          }
-          50% {
-            background-position: 100% 50%;
-          }
-        }
-        div[class*="animate-[gradient-shift"] {
-          background-size: 200% 200%;
-        }
-      `}</style>
     </nav>
   );
 }

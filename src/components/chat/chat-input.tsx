@@ -71,12 +71,13 @@ function ChatSubmitButton({
     return (
       <Button
         type="button"
-        size="icon-sm"
+        size="sm"
         variant="destructive"
         onClick={onStop}
-        aria-label="Stop generating"
+        className="gap-1"
       >
         <Square className="size-4" />
+        <span className="hidden sm:inline">Stop</span>
       </Button>
     );
   }

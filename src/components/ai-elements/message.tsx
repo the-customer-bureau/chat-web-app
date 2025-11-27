@@ -2,10 +2,6 @@
 
 import { Button } from "@/components/ui/button";
 import {
-  ButtonGroup,
-  ButtonGroupText,
-} from "@/components/ui/button-group";
-import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -72,21 +68,25 @@ export const MessageActions = ({
 
 export type MessageActionProps = ComponentProps<typeof Button> & {
   tooltip?: string;
-  label?: string;
 };
 
 export const MessageAction = ({
   tooltip,
   children,
-  label,
-  variant = "ghost",
-  size = "icon-sm",
+  variant = "toolbar",
+  size = "sm",
+  className,
   ...props
 }: MessageActionProps) => {
   const button = (
-    <Button size={size} type="button" variant={variant} {...props}>
+    <Button
+      type="button"
+      variant={variant}
+      size={size}
+      className={cn("rounded-lg", className)}
+      {...props}
+    >
       {children}
-      <span className="sr-only">{label || tooltip}</span>
     </Button>
   );
 
@@ -274,9 +274,8 @@ export const MessageBranchSelector = ({
   }
 
   return (
-    <ButtonGroup
-      className="[&>*:not(:first-child)]:rounded-l-md [&>*:not(:last-child)]:rounded-r-md"
-      orientation="horizontal"
+    <div
+      className={cn("flex items-center", className)}
       {...props}
     />
   );
@@ -286,6 +285,7 @@ export type MessageBranchPreviousProps = ComponentProps<typeof Button>;
 
 export const MessageBranchPrevious = ({
   children,
+  className,
   ...props
 }: MessageBranchPreviousProps) => {
   const { goToPrevious, totalBranches } = useMessageBranch();
@@ -295,9 +295,10 @@ export const MessageBranchPrevious = ({
       aria-label="Previous branch"
       disabled={totalBranches <= 1}
       onClick={goToPrevious}
-      size="icon-sm"
+      size="sm"
       type="button"
-      variant="ghost"
+      variant="toolbar"
+      className={cn("rounded-lg px-2", className)}
       {...props}
     >
       {children ?? <ChevronLeftIcon size={14} />}
@@ -319,9 +320,10 @@ export const MessageBranchNext = ({
       aria-label="Next branch"
       disabled={totalBranches <= 1}
       onClick={goToNext}
-      size="icon-sm"
+      size="sm"
       type="button"
-      variant="ghost"
+      variant="toolbar"
+      className={cn("rounded-lg px-2", className)}
       {...props}
     >
       {children ?? <ChevronRightIcon size={14} />}
@@ -338,15 +340,15 @@ export const MessageBranchPage = ({
   const { currentBranch, totalBranches } = useMessageBranch();
 
   return (
-    <ButtonGroupText
+    <span
       className={cn(
-        "border-none bg-transparent text-muted-foreground shadow-none",
+        "px-2 text-sm text-muted-foreground",
         className
       )}
       {...props}
     >
       {currentBranch + 1} of {totalBranches}
-    </ButtonGroupText>
+    </span>
   );
 };
 

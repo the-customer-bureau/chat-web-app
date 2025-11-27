@@ -221,18 +221,18 @@ export function ChatMessages({
                   </ServerSideBranchProvider>
                 )}
                 <MessageAction
-                  tooltip="Copy"
                   onClick={() => handleCopy(getMessageText(message))}
                 >
                   <Copy className="h-3.5 w-3.5" />
+                  Copy
                 </MessageAction>
                 {/* Regenerate button for last assistant message (when branching enabled) */}
                 {settings.branchingEnabled && isLast && onRegenerateMessage && (
                   <MessageAction
-                    tooltip="Regenerate"
                     onClick={() => onRegenerateMessage(message)}
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
+                    Regenerate
                   </MessageAction>
                 )}
               </MessageActions>
@@ -256,17 +256,17 @@ export function ChatMessages({
                   </ServerSideBranchProvider>
                 )}
                 <MessageAction
-                  tooltip="Copy"
                   onClick={() => handleCopy(getMessageText(message))}
                 >
                   <Copy className="h-3.5 w-3.5" />
+                  Copy
                 </MessageAction>
                 {settings.branchingEnabled && onEditMessage && (
                   <MessageAction
-                    tooltip="Edit"
                     onClick={() => handleStartEdit(message)}
                   >
                     <Pencil className="h-3.5 w-3.5" />
+                    Edit
                   </MessageAction>
                 )}
               </MessageActions>

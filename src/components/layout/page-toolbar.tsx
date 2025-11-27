@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 interface ToolbarButton {
   icon: React.ReactNode;
   label: string;
   onClick?: () => void;
   href?: string;
-  variant?: "default" | "destructive";
+  variant?: "toolbar" | "destructive";
   disabled?: boolean;
 }
 
@@ -30,37 +31,44 @@ export function PageToolbar({ buttons, className }: PageToolbarProps) {
       {buttons.map((button, index) => {
         const ButtonContent = (
           <>
-            <span className="opacity-70">{button.icon}</span>
+            {button.icon}
             <span>{button.label}</span>
           </>
         );
 
-        const buttonClasses = cn(
-          "flex items-center gap-2 px-3 py-2 rounded-lg text-sm",
-          "text-muted-foreground hover:text-foreground",
-          "hover:bg-neutral-200 dark:hover:bg-muted/50 transition-colors",
-          button.variant === "destructive" &&
-            "hover:text-destructive hover:bg-destructive/10",
-          button.disabled && "opacity-40 pointer-events-none"
-        );
-
         if (button.href && !button.disabled) {
           return (
-            <Link key={index} href={button.href} className={buttonClasses}>
-              {ButtonContent}
-            </Link>
+            <Button
+              key={index}
+              variant="toolbar"
+              size="sm"
+              className={cn(
+                "rounded-lg",
+                button.variant === "destructive" &&
+                  "hover:text-destructive hover:bg-destructive/10"
+              )}
+              asChild
+            >
+              <Link href={button.href}>{ButtonContent}</Link>
+            </Button>
           );
         }
 
         return (
-          <button
+          <Button
             key={index}
+            variant="toolbar"
+            size="sm"
+            className={cn(
+              "rounded-lg",
+              button.variant === "destructive" &&
+                "hover:text-destructive hover:bg-destructive/10"
+            )}
             onClick={button.onClick}
-            className={buttonClasses}
             disabled={button.disabled}
           >
             {ButtonContent}
-          </button>
+          </Button>
         );
       })}
     </div>

@@ -928,12 +928,12 @@ export const PromptInputButton = ({
   size,
   ...props
 }: PromptInputButtonProps) => {
-  const newSize =
-    size ?? (Children.count(props.children) > 1 ? "sm" : "icon-sm");
+  const hasMultipleChildren = Children.count(props.children) > 1;
+  const newSize = size ?? (hasMultipleChildren ? "sm" : "icon-sm");
 
   return (
     <InputGroupButton
-      className={cn(className)}
+      className={cn(hasMultipleChildren && "gap-1", className)}
       size={newSize}
       type="button"
       variant={variant}
@@ -955,8 +955,13 @@ export const PromptInputActionMenuTrigger = ({
   ...props
 }: PromptInputActionMenuTriggerProps) => (
   <DropdownMenuTrigger asChild>
-    <PromptInputButton className={className} {...props}>
-      {children ?? <PlusIcon className="size-4" />}
+    <PromptInputButton className={cn("w-full gap-1", className)} {...props}>
+      {children ?? (
+        <>
+          <PlusIcon className="size-4" />
+          <span className="hidden sm:inline">Add</span>
+        </>
+      )}
     </PromptInputButton>
   </DropdownMenuTrigger>
 );
@@ -991,31 +996,39 @@ export type PromptInputSubmitProps = ComponentProps<typeof InputGroupButton> & {
 export const PromptInputSubmit = ({
   className,
   variant = "default",
-  size = "icon-sm",
+  size = "sm",
   status,
   children,
   ...props
 }: PromptInputSubmitProps) => {
   let Icon = <CornerDownLeftIcon className="size-4" />;
+  let label = "Send";
 
   if (status === "submitted") {
     Icon = <Loader2Icon className="size-4 animate-spin" />;
+    label = "Sending";
   } else if (status === "streaming") {
     Icon = <SquareIcon className="size-4" />;
+    label = "Stop";
   } else if (status === "error") {
     Icon = <XIcon className="size-4" />;
+    label = "Error";
   }
 
   return (
     <InputGroupButton
-      aria-label="Submit"
-      className={cn(className)}
+      className={cn("gap-1", className)}
       size={size}
       type="submit"
       variant={variant}
       {...props}
     >
-      {children ?? Icon}
+      {children ?? (
+        <>
+          {Icon}
+          <span className="hidden sm:inline">{label}</span>
+        </>
+      )}
     </InputGroupButton>
   );
 };

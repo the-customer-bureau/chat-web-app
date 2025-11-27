@@ -162,16 +162,22 @@ export const CodeBlockCopyButton = ({
   };
 
   const Icon = isCopied ? CheckIcon : CopyIcon;
+  const label = isCopied ? "Copied" : "Copy";
 
   return (
     <Button
-      className={cn("shrink-0", className)}
+      className={cn("shrink-0 gap-1", className)}
       onClick={copyToClipboard}
-      size="icon"
+      size="sm"
       variant="ghost"
       {...props}
     >
-      {children ?? <Icon size={14} />}
+      {children ?? (
+        <>
+          <Icon size={14} />
+          {label}
+        </>
+      )}
     </Button>
   );
 };

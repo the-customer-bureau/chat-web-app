@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { useStream } from "@langchain/langgraph-sdk/react";
 import type {
   UIMessage,
   ChatStatus,
@@ -8,6 +9,8 @@ import type {
   TextUIPart,
 } from "@/lib/message-adapter";
 import type { MessageMetadata } from "@/hooks/use-langgraph-chat";
+import { useChatSettings } from "@/contexts/chat-settings-context";
+import { GenerativeUI } from "./generative-ui";
 import {
   Message,
   MessageContent,
@@ -29,6 +32,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
+// Type for the stream returned by useStream
+type StreamType = ReturnType<typeof useStream>;
+
 interface ChatMessagesProps {
   messages: UIMessage[];
   status: ChatStatus;
@@ -37,6 +43,8 @@ interface ChatMessagesProps {
   onRegenerateMessage?: (message: UIMessage) => void;
   getMessageMetadata?: (message: UIMessage) => MessageMetadata | undefined;
   onSetBranch?: (branch: string) => void;
+  /** Stream object for rendering generative UI components */
+  stream?: StreamType;
 }
 
 export function ChatMessages({
@@ -46,7 +54,9 @@ export function ChatMessages({
   onRegenerateMessage,
   getMessageMetadata,
   onSetBranch,
+  stream,
 }: ChatMessagesProps) {
+  const { settings } = useChatSettings();
   const isStreaming = status === "streaming";
   const isSubmitted = status === "submitted";
 
@@ -96,14 +106,27 @@ export function ChatMessages({
         const isAssistant = message.role === "assistant";
         const isCurrentlyStreaming = isLast && isAssistant && isStreaming;
 
-        // Get branching metadata for this message
-        const metadata = getMessageMetadata?.(message);
-        const hasBranches = metadata?.branchOptions && metadata.branchOptions.length > 1;
+        // Get branching metadata for this message (only if branching is enabled)
+        const metadata = settings.branchingEnabled ? getMessageMetadata?.(message) : undefined;
+        const hasBranches = settings.branchingEnabled && metadata?.branchOptions && metadata.branchOptions.length > 1;
 
         // Get file attachments for user messages
         const fileAttachments = message.parts.filter(
           (p): p is FileUIPart => p.type === "file"
         );
+
+        // Filter parts based on display settings
+        const filteredParts = message.parts.filter((part) => {
+          if (part.type === "reasoning" && !settings.reasoningVisible) return false;
+          if (part.type.startsWith("tool-invocation-") && !settings.toolCallsVisible) return false;
+          return true;
+        });
+
+        // Skip rendering assistant messages with no visible content (when not streaming)
+        // This prevents empty divs/gaps when tool calls are hidden
+        if (isAssistant && !isCurrentlyStreaming && filteredParts.length === 0) {
+          return null;
+        }
 
         return (
           <Message key={message.id} from={message.role}>
@@ -128,12 +151,16 @@ export function ChatMessages({
               {isAssistant ? (
                 <>
                   <MessageParts
-                    parts={message.parts}
+                    parts={filteredParts}
                     isStreaming={isCurrentlyStreaming}
                   />
-                  {/* Show loader while streaming until text content appears */}
+                  {/* Render generative UI components sent by the backend */}
+                  {stream && (
+                    <GenerativeUI stream={stream} messageId={message.id} />
+                  )}
+                  {/* Show loader while streaming until visible content appears */}
                   {isCurrentlyStreaming &&
-                    !message.parts.some((p) => p.type === "text") && <Loader />}
+                    !filteredParts.some((p) => p.type === "text" || p.type === "reasoning") && <Loader />}
                 </>
               ) : editingMessageId === message.id ? (
                 // User message - edit mode
@@ -177,7 +204,7 @@ export function ChatMessages({
             </MessageContent>
 
             {/* Actions for assistant messages */}
-            {isAssistant && !isCurrentlyStreaming && message.parts.length > 0 && (
+            {isAssistant && !isCurrentlyStreaming && filteredParts.length > 0 && (
               <MessageActions>
                 {/* Branch navigation using official AI Elements components */}
                 {hasBranches && onSetBranch && (
@@ -199,8 +226,8 @@ export function ChatMessages({
                 >
                   <Copy className="h-3.5 w-3.5" />
                 </MessageAction>
-                {/* Regenerate button for last assistant message */}
-                {isLast && onRegenerateMessage && (
+                {/* Regenerate button for last assistant message (when branching enabled) */}
+                {settings.branchingEnabled && isLast && onRegenerateMessage && (
                   <MessageAction
                     tooltip="Regenerate"
                     onClick={() => onRegenerateMessage(message)}
@@ -234,7 +261,7 @@ export function ChatMessages({
                 >
                   <Copy className="h-3.5 w-3.5" />
                 </MessageAction>
-                {onEditMessage && (
+                {settings.branchingEnabled && onEditMessage && (
                   <MessageAction
                     tooltip="Edit"
                     onClick={() => handleStartEdit(message)}

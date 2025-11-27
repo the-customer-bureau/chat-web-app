@@ -19,12 +19,18 @@ export interface FileUIPart {
   filename?: string;
 }
 
-export interface ToolInvocationPart {
-  type: "tool-invocation";
-  toolCallId: string;
-  toolName: string;
+// Tool UI Part type (for ai-elements/tool.tsx component compatibility)
+export interface ToolUIPart {
+  type: `tool-invocation-${string}`;
+  state:
+    | "input-streaming"
+    | "input-available"
+    | "approval-requested"
+    | "approval-responded"
+    | "output-available"
+    | "output-error"
+    | "output-denied";
   input: unknown;
-  state: "streaming" | "call" | "result";
   output?: unknown;
   errorText?: string;
 }
@@ -42,7 +48,7 @@ export interface StepStartPart {
 export type MessagePart =
   | TextUIPart
   | FileUIPart
-  | ToolInvocationPart
+  | ToolUIPart
   | ReasoningPart
   | StepStartPart;
 
@@ -81,8 +87,18 @@ interface ImageUrlBlock {
 
 type ContentBlock = TextBlock | ToolUseBlock | ToolResultBlock | ImageUrlBlock;
 
+// Tool call type from LangGraph SDK (separate property, not in content)
+interface ToolCall {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+}
+
 // Transform a single LangGraph Message to our UIMessage format
-export function adaptMessage(msg: Message): UIMessage {
+function adaptMessage(
+  msg: Message,
+  toolResults: Map<string, ToolResultBlock>
+): UIMessage {
   const parts: MessagePart[] = [];
   const role: MessageRole = msg.type === "human" ? "user" : "assistant";
 
@@ -111,15 +127,40 @@ export function adaptMessage(msg: Message): UIMessage {
           mediaType: inferMediaType(url),
         });
       } else if (block.type === "tool_use") {
+        // Look up corresponding tool result
+        const result = toolResults.get(block.id);
         parts.push({
-          type: "tool-invocation",
-          toolCallId: block.id,
-          toolName: block.name,
+          type: `tool-invocation-${block.name}` as const,
+          state: result
+            ? result.is_error
+              ? "output-error"
+              : "output-available"
+            : "input-available",
           input: block.input,
-          state: "call",
+          output: result?.content,
+          errorText: result?.is_error ? String(result.content) : undefined,
         });
       }
-      // tool_result blocks are typically in tool messages, not shown directly
+    }
+  }
+
+  // Handle tool_calls property (LangGraph SDK format - separate from content)
+  const toolCalls = (msg as { tool_calls?: ToolCall[] }).tool_calls;
+  if (toolCalls && Array.isArray(toolCalls)) {
+    for (const toolCall of toolCalls) {
+      // Look up corresponding tool result
+      const result = toolResults.get(toolCall.id);
+      parts.push({
+        type: `tool-invocation-${toolCall.name}` as const,
+        state: result
+          ? result.is_error
+            ? "output-error"
+            : "output-available"
+          : "input-available",
+        input: toolCall.args,
+        output: result?.content,
+        errorText: result?.is_error ? String(result.content) : undefined,
+      });
     }
   }
 
@@ -130,11 +171,48 @@ export function adaptMessage(msg: Message): UIMessage {
   };
 }
 
+// Tool message type from LangGraph SDK
+interface ToolMessageProps {
+  tool_call_id?: string;
+  status?: "error" | "success";
+}
+
 // Transform an array of LangGraph Messages to UIMessages
 export function adaptMessages(messages: Message[]): UIMessage[] {
+  // First pass: collect all tool results from tool messages
+  const toolResults = new Map<string, ToolResultBlock>();
+  for (const msg of messages) {
+    if (msg.type === "tool") {
+      const toolMsg = msg as Message & ToolMessageProps;
+      const toolCallId = toolMsg.tool_call_id;
+      const isError = toolMsg.status === "error";
+
+      if (toolCallId) {
+        // LangGraph SDK format: tool_call_id and status on message
+        const content = typeof msg.content === "string"
+          ? msg.content
+          : JSON.stringify(msg.content);
+        toolResults.set(toolCallId, {
+          type: "tool_result",
+          tool_use_id: toolCallId,
+          content,
+          is_error: isError,
+        });
+      } else if (Array.isArray(msg.content)) {
+        // Legacy format: tool_result blocks in content array
+        for (const block of msg.content as ContentBlock[]) {
+          if (block.type === "tool_result") {
+            toolResults.set(block.tool_use_id, block);
+          }
+        }
+      }
+    }
+  }
+
+  // Second pass: adapt human and ai messages with tool results correlated
   return messages
     .filter((msg) => msg.type === "human" || msg.type === "ai")
-    .map(adaptMessage);
+    .map((msg) => adaptMessage(msg, toolResults));
 }
 
 // Helper to infer media type from data URL
@@ -169,22 +247,6 @@ export function getMessageText(message: UIMessage): string {
 // Helper to get file attachments from a message
 export function getMessageFiles(message: UIMessage): FileUIPart[] {
   return message.parts.filter((p): p is FileUIPart => p.type === "file");
-}
-
-// Tool UI Part type (for ai-elements/tool.tsx component compatibility)
-export interface ToolUIPart {
-  type: `tool-invocation-${string}`;
-  state:
-    | "input-streaming"
-    | "input-available"
-    | "approval-requested"
-    | "approval-responded"
-    | "output-available"
-    | "output-error"
-    | "output-denied";
-  input: unknown;
-  output?: unknown;
-  errorText?: string;
 }
 
 // Generated image type (for ai-elements/image.tsx component compatibility)

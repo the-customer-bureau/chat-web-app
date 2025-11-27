@@ -13,7 +13,23 @@ import {
 // State type for the LangGraph agent
 type AgentState = {
   messages: Message[];
+  /** UI messages for generative UI components */
+  ui?: unknown[];
   [key: string]: unknown;
+};
+
+// Type bag for useStream generic parameters
+// These can be customized based on your backend implementation
+type StreamBag = {
+  /** Type for state updates */
+  UpdateType: {
+    messages?: Message[] | Message;
+    ui?: unknown[];
+  };
+  /** Type for interrupt values from human-in-the-loop */
+  InterruptType: unknown;
+  /** Type for custom events from the backend */
+  CustomEventType: unknown;
 };
 
 // Checkpoint structure for branching
@@ -138,7 +154,7 @@ export function useLangGraphChat({
   const threadIdRef = useRef<string | null | undefined>(threadId);
   threadIdRef.current = threadId;
 
-  const stream = useStream<AgentState>({
+  const stream = useStream<AgentState, StreamBag>({
     apiUrl: getApiUrl(),
     assistantId: "agent",
     threadId: threadId ?? undefined,
@@ -162,6 +178,14 @@ export function useLangGraphChat({
         cacheThread(currentThreadId, state.values as AgentState);
       }
       onFinish?.();
+    },
+    // Event callbacks for custom events from the backend
+    // These log any custom events sent via dispatchCustomEvent or config.writer
+    onCustomEvent: (data) => {
+      console.log("[LangGraph] Custom event:", data);
+    },
+    onUpdateEvent: (data) => {
+      console.log("[LangGraph] Update event:", data);
     },
   });
 

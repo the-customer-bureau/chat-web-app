@@ -2,6 +2,7 @@
 
 import { useCallback, useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import type { Message } from "@langchain/langgraph-sdk";
 import type { FileUIPart, UIMessage } from "@/lib/message-adapter";
 import type { MessageMetadata } from "@/hooks/use-langgraph-chat";
 import {
@@ -43,7 +44,7 @@ export function ChatContainer() {
 
   // Track fetched thread state for initial values
   const [fetchedThreadState, setFetchedThreadState] = useState<
-    { messages: unknown[] } | undefined
+    { messages: Message[] } | undefined
   >(undefined);
 
   // Fetch thread state when mounting with a threadId
@@ -57,7 +58,7 @@ export function ChatContainer() {
     // First check cache for instant display
     const cached = getCachedThread(threadIdParam);
     if (cached?.values) {
-      setFetchedThreadState(cached.values as { messages: unknown[] });
+      setFetchedThreadState(cached.values as { messages: Message[] });
     }
 
     // Then fetch fresh state from server (handles mid-stream refresh)
@@ -71,7 +72,7 @@ export function ChatContainer() {
         if (response.ok) {
           const data = await response.json();
           if (data.state?.values?.messages) {
-            setFetchedThreadState(data.state.values as { messages: unknown[] });
+            setFetchedThreadState(data.state.values as { messages: Message[] });
           }
         }
       } catch (error) {
@@ -106,6 +107,7 @@ export function ChatContainer() {
     setBranch,
     editMessage,
     regenerateMessage,
+    stream,
   } = useLangGraphChat({
     threadId,
     onThreadId: handleThreadId,
@@ -190,6 +192,7 @@ export function ChatContainer() {
                 onRegenerateMessage={handleRegenerateMessage}
                 getMessageMetadata={handleGetMessageMetadata}
                 onSetBranch={handleSetBranch}
+                stream={stream}
               />
             ) : isLoadingThread ? (
               <div className="flex h-full items-center justify-center">

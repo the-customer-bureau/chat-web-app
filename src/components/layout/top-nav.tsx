@@ -140,7 +140,7 @@ export function TopNav() {
   }, [handleKeyDown]);
 
   return (
-    <nav className="fixed top-4 left-1/2 z-50 -translate-x-1/2">
+    <nav className="fixed top-6 left-1/2 z-50 -translate-x-1/2">
       {/* Glass container */}
       <div
         ref={navRef}

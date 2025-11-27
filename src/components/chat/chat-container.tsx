@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, useEffect } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { Message } from "@langchain/langgraph-sdk";
 import type { FileUIPart, UIMessage } from "@/lib/message-adapter";
@@ -12,12 +12,13 @@ import {
 } from "@/components/ai-elements/conversation";
 import { PageToolbar } from "@/components/layout/page-toolbar";
 import { ChatMessages } from "./chat-messages";
-import { ChatInput } from "./chat-input";
+import { ChatInput, type ChatInputRef } from "./chat-input";
 import {
   useLangGraphChat,
   getCachedThread,
 } from "@/hooks/use-langgraph-chat";
 import { Loader2, History, Plus, HelpCircle } from "lucide-react";
+import { motion, AnimatePresence, LayoutGroup } from "motion/react";
 
 interface PromptInputMessage {
   text: string;
@@ -176,6 +177,13 @@ export function ChatContainer() {
   // Show loading when we have a threadId but no messages yet (stream resuming or loading)
   const isLoadingThread = !!threadId && !hasMessages && status !== "error";
 
+  // Ref for the chat input to focus after animation
+  const chatInputRef = useRef<ChatInputRef>(null);
+
+  const handleLayoutAnimationComplete = useCallback(() => {
+    chatInputRef.current?.focus();
+  }, []);
+
   // Toolbar buttons
   const toolbarButtons = [
     {
@@ -195,44 +203,104 @@ export function ChatContainer() {
     },
   ];
 
+  // Show welcome state when no messages and not loading
+  const showWelcome = !hasMessages && !isLoadingThread;
+
   return (
-    <div className="flex h-screen flex-col">
-      {/* Main content with top padding for floating nav */}
-      <div className="flex flex-1 flex-col min-h-0 pt-20">
-        {/* Toolbar beneath nav */}
-        <PageToolbar buttons={toolbarButtons} />
+    <LayoutGroup>
+      <div className="flex h-screen flex-col">
+        {/* Main content with top padding for floating nav */}
+        <div className="flex flex-1 flex-col min-h-0 pt-20">
+          {/* Toolbar beneath nav */}
+          <PageToolbar buttons={toolbarButtons} />
 
-        <Conversation className="flex-1">
-          <ConversationContent className="mx-auto w-full max-w-5xl px-4">
-            {hasMessages ? (
-              <ChatMessages
-                messages={messages}
-                status={status}
-                onEditMessage={handleEditMessage}
-                onRegenerateMessage={handleRegenerateMessage}
-                getMessageMetadata={handleGetMessageMetadata}
-                onSetBranch={handleSetBranch}
-                stream={stream}
-              />
-            ) : isLoadingThread ? (
-              <div className="flex h-full items-center justify-center">
-                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+          {showWelcome ? (
+            // Welcome state - content higher on page
+            <div className="flex flex-1 flex-col items-center px-4 pt-[15vh]">
+              <div className="w-full max-w-2xl flex flex-col items-center">
+                {/* Welcome greeting */}
+                <AnimatePresence>
+                  <motion.div
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -20 }}
+                    transition={{ duration: 0.4, ease: "easeOut" }}
+                    className="mb-8 text-center"
+                  >
+                    <h1 className="text-4xl font-semibold text-foreground">
+                      Simon, what can I do for you today?
+                    </h1>
+                  </motion.div>
+                </AnimatePresence>
+
+                {/* Centered input with suggestions below */}
+                <motion.div
+                  layout
+                  layoutId="chat-input"
+                  transition={{
+                    layout: { duration: 0.5, ease: [0.32, 0.72, 0, 1] },
+                  }}
+                  className="w-full"
+                >
+                  <ChatInput
+                    onSubmit={handleSubmit}
+                    onStop={handleStop}
+                    status={status}
+                    disabled={false}
+                    suggestionsPosition="below"
+                    autoFocus
+                  />
+                </motion.div>
               </div>
-            ) : null}
-          </ConversationContent>
-          <ConversationScrollButton />
-        </Conversation>
+            </div>
+          ) : (
+            // Chat state - messages with input at bottom
+            <>
+              <Conversation className="flex-1">
+                <ConversationContent className="mx-auto w-full max-w-5xl px-4">
+                  {hasMessages ? (
+                    <ChatMessages
+                      messages={messages}
+                      status={status}
+                      onEditMessage={handleEditMessage}
+                      onRegenerateMessage={handleRegenerateMessage}
+                      getMessageMetadata={handleGetMessageMetadata}
+                      onSetBranch={handleSetBranch}
+                      stream={stream}
+                    />
+                  ) : isLoadingThread ? (
+                    <div className="flex h-full items-center justify-center">
+                      <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                    </div>
+                  ) : null}
+                </ConversationContent>
+                <ConversationScrollButton />
+              </Conversation>
 
-        {/* Input at bottom */}
-        <div className="shrink-0 bg-background px-4 pb-4 pt-2">
-          <ChatInput
-            onSubmit={handleSubmit}
-            onStop={handleStop}
-            status={status}
-            disabled={false}
-          />
+              {/* Input at bottom */}
+              <motion.div
+                layout
+                layoutId="chat-input"
+                transition={{
+                  layout: { duration: 0.5, ease: [0.32, 0.72, 0, 1] },
+                }}
+                onAnimationComplete={handleLayoutAnimationComplete}
+                className="shrink-0 bg-background px-4 pb-8 pt-2"
+              >
+                <ChatInput
+                  ref={chatInputRef}
+                  onSubmit={handleSubmit}
+                  onStop={handleStop}
+                  status={status}
+                  disabled={false}
+                  suggestionsPosition="above"
+                  autoFocus
+                />
+              </motion.div>
+            </>
+          )}
         </div>
       </div>
-    </div>
+    </LayoutGroup>
   );
 }

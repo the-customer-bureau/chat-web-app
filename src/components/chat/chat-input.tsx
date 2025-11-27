@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect, useImperativeHandle, forwardRef } from "react";
 import type { ChatStatus, FileUIPart } from "@/lib/message-adapter";
 import {
   PromptInput,
@@ -33,6 +33,13 @@ interface ChatInputProps {
   onStop?: () => void;
   status: ChatStatus;
   disabled?: boolean;
+  suggestionsPosition?: "above" | "below";
+  showSuggestions?: boolean;
+  autoFocus?: boolean;
+}
+
+export interface ChatInputRef {
+  focus: () => void;
 }
 
 // Placeholder suggestions - these would come from backend in production
@@ -82,23 +89,42 @@ function ChatSubmitButton({
   );
 }
 
-export function ChatInput({
+export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(function ChatInput({
   onSubmit,
   onStop,
   status,
   disabled,
-}: ChatInputProps) {
+  suggestionsPosition = "above",
+  showSuggestions = true,
+  autoFocus = false,
+}, ref) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [showSuggestions, setShowSuggestions] = useState(true);
   const [text, setText] = useState("");
 
   const isLoading = status === "submitted" || status === "streaming";
+
+  // Expose focus method to parent
+  useImperativeHandle(ref, () => ({
+    focus: () => {
+      textareaRef.current?.focus();
+    },
+  }));
+
+  // Focus textarea when autoFocus is true and not loading
+  useEffect(() => {
+    if (autoFocus && !isLoading && textareaRef.current) {
+      // Small delay to allow layout animation to settle
+      const timer = setTimeout(() => {
+        textareaRef.current?.focus();
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [autoFocus, isLoading]);
 
   const handleSubmit = async (message: PromptInputMessage) => {
     if (!message.text.trim() && message.files.length === 0) {
       return;
     }
-    setShowSuggestions(false);
     setText("");
     await onSubmit(message);
   };
@@ -111,20 +137,22 @@ export function ChatInput({
     toast.error(err.message);
   };
 
+  const suggestionsElement = showSuggestions && (
+    <Suggestions>
+      {PLACEHOLDER_SUGGESTIONS.map((suggestion) => (
+        <Suggestion
+          key={suggestion}
+          suggestion={suggestion}
+          onClick={handleSuggestionClick}
+        />
+      ))}
+    </Suggestions>
+  );
+
   return (
     <div className="w-full max-w-5xl mx-auto space-y-3">
-      {/* Suggestions - shown when no messages or explicitly enabled */}
-      {showSuggestions && (
-        <Suggestions>
-          {PLACEHOLDER_SUGGESTIONS.map((suggestion) => (
-            <Suggestion
-              key={suggestion}
-              suggestion={suggestion}
-              onClick={handleSuggestionClick}
-            />
-          ))}
-        </Suggestions>
-      )}
+      {/* Suggestions above input */}
+      {suggestionsPosition === "above" && suggestionsElement}
 
       {/* Main input */}
       <PromptInput
@@ -145,7 +173,6 @@ export function ChatInput({
             value={text}
             placeholder="Ask me anything..."
             disabled={disabled || isLoading}
-            autoFocus
           />
         </PromptInputBody>
         <PromptInputFooter>
@@ -169,6 +196,9 @@ export function ChatInput({
           />
         </PromptInputFooter>
       </PromptInput>
+
+      {/* Suggestions below input */}
+      {suggestionsPosition === "below" && suggestionsElement}
     </div>
   );
-}
+});

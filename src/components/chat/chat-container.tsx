@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import type { UIMessage, FileUIPart } from "ai";
+import type { FileUIPart, UIMessage } from "@/lib/message-adapter";
+import type { MessageMetadata } from "@/hooks/use-langgraph-chat";
 import {
   Conversation,
   ConversationContent,
@@ -12,57 +13,109 @@ import {
 import { Header } from "@/components/layout/header";
 import { ChatMessages } from "./chat-messages";
 import { ChatInput } from "./chat-input";
-import { useLangGraphChat } from "@/hooks/use-langgraph-chat";
-import { useThreads } from "@/hooks/use-threads";
-import { transformLangGraphMessages } from "@/lib/stream-adapter";
-import { MessageSquare } from "lucide-react";
-import type { LangGraphMessage } from "@/types";
-import type { PromptInputMessage } from "@/components/ai-elements/prompt-input";
+import {
+  useLangGraphChat,
+  getCachedThread,
+} from "@/hooks/use-langgraph-chat";
+import { MessageSquare, Loader2 } from "lucide-react";
+
+interface PromptInputMessage {
+  text: string;
+  files: Array<{
+    url: string;
+    mediaType?: string;
+    filename?: string;
+  }>;
+}
 
 export function ChatContainer() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const threadIdParam = searchParams.get("thread");
 
-  const [initialMessages, setInitialMessages] = useState<UIMessage[]>([]);
-  const { getThreadState } = useThreads({ autoFetch: false });
+  // Track thread ID in local state, synced with URL
+  const [threadId, setThreadId] = useState<string | null>(threadIdParam);
+
+  // Sync threadId from URL changes
+  useEffect(() => {
+    setThreadId(threadIdParam);
+  }, [threadIdParam]);
+
+  // Track fetched thread state for initial values
+  const [fetchedThreadState, setFetchedThreadState] = useState<
+    { messages: unknown[] } | undefined
+  >(undefined);
+
+  // Fetch thread state when mounting with a threadId
+  // This ensures we have previous messages when rejoining a stream
+  useEffect(() => {
+    if (!threadIdParam) {
+      setFetchedThreadState(undefined);
+      return;
+    }
+
+    // First check cache for instant display
+    const cached = getCachedThread(threadIdParam);
+    if (cached?.values) {
+      setFetchedThreadState(cached.values as { messages: unknown[] });
+    }
+
+    // Then fetch fresh state from server (handles mid-stream refresh)
+    const fetchThreadState = async () => {
+      try {
+        const response = await fetch("/api/threads", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "get", threadId: threadIdParam }),
+        });
+        if (response.ok) {
+          const data = await response.json();
+          if (data.state?.values?.messages) {
+            setFetchedThreadState(data.state.values as { messages: unknown[] });
+          }
+        }
+      } catch (error) {
+        console.error("Failed to fetch thread state:", error);
+      }
+    };
+
+    fetchThreadState();
+  }, [threadIdParam]);
+
+  // Use fetched state (or cached) as initial values
+  const initialValues = fetchedThreadState;
+
+  // Handle thread ID updates from the hook
+  const handleThreadId = useCallback(
+    (newThreadId: string) => {
+      if (newThreadId && newThreadId !== threadId) {
+        setThreadId(newThreadId);
+        router.replace(`/?thread=${newThreadId}`, { scroll: false });
+      }
+    },
+    [threadId, router]
+  );
 
   const {
     messages,
     status,
     sendMessage,
-    threadId,
     startNewChat,
+    stop,
+    getMessagesMetadata,
+    setBranch,
+    editMessage,
+    regenerateMessage,
   } = useLangGraphChat({
-    initialThreadId: threadIdParam || undefined,
-    initialMessages,
-    onThreadCreated: (newThreadId) => {
-      // Update URL with new thread ID
-      router.replace(`/?thread=${newThreadId}`, { scroll: false });
-    },
+    threadId,
+    onThreadId: handleThreadId,
+    // Provide fetched/cached values for instant display and mid-stream refresh
+    initialValues,
   });
-
-  // Load existing thread messages if threadId is in URL
-  useEffect(() => {
-    const loadThread = async () => {
-      if (threadIdParam) {
-        try {
-          const state = await getThreadState(threadIdParam);
-          if (state?.values?.messages) {
-            const uiMessages = transformLangGraphMessages(state.values.messages);
-            setInitialMessages(uiMessages);
-          }
-        } catch (error) {
-          console.error("Failed to load thread:", error);
-        }
-      }
-    };
-    loadThread();
-  }, [threadIdParam, getThreadState]);
 
   const handleNewChat = useCallback(() => {
     startNewChat();
-    setInitialMessages([]);
+    setThreadId(null);
     router.replace("/", { scroll: false });
   }, [startNewChat, router]);
 
@@ -76,7 +129,7 @@ export function ChatContainer() {
         filename: f.filename,
       }));
 
-      // Send message using AI SDK V6 format
+      // Simple submit without optimistic thread creation for now
       sendMessage({
         text: message.text,
         files: fileUIParts.length > 0 ? fileUIParts : undefined,
@@ -85,7 +138,42 @@ export function ChatContainer() {
     [sendMessage]
   );
 
+  const handleStop = useCallback(() => {
+    stop();
+  }, [stop]);
+
+  // Branching handlers
+  const handleEditMessage = useCallback(
+    (message: UIMessage, newText: string) => {
+      editMessage(message, newText);
+    },
+    [editMessage]
+  );
+
+  const handleRegenerateMessage = useCallback(
+    (message: UIMessage) => {
+      regenerateMessage(message);
+    },
+    [regenerateMessage]
+  );
+
+  const handleGetMessageMetadata = useCallback(
+    (message: UIMessage): MessageMetadata | undefined => {
+      return getMessagesMetadata(message);
+    },
+    [getMessagesMetadata]
+  );
+
+  const handleSetBranch = useCallback(
+    (branch: string) => {
+      setBranch(branch);
+    },
+    [setBranch]
+  );
+
   const hasMessages = messages.length > 0;
+  // Show loading when we have a threadId but no messages yet (stream resuming or loading)
+  const isLoadingThread = !!threadId && !hasMessages && status !== "error";
 
   return (
     <div className="flex h-screen flex-col">
@@ -98,7 +186,15 @@ export function ChatContainer() {
               <ChatMessages
                 messages={messages}
                 status={status}
+                onEditMessage={handleEditMessage}
+                onRegenerateMessage={handleRegenerateMessage}
+                getMessageMetadata={handleGetMessageMetadata}
+                onSetBranch={handleSetBranch}
               />
+            ) : isLoadingThread ? (
+              <div className="flex h-full items-center justify-center">
+                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+              </div>
             ) : (
               <ConversationEmptyState
                 title="How can I help you today?"
@@ -114,6 +210,7 @@ export function ChatContainer() {
         <div className="shrink-0 bg-background px-4 pb-4 pt-2">
           <ChatInput
             onSubmit={handleSubmit}
+            onStop={handleStop}
             status={status}
             disabled={false}
           />

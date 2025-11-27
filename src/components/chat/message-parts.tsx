@@ -1,41 +1,44 @@
 "use client";
 
-import type { UIMessage, TextUIPart, FileUIPart } from "ai";
-import { CodeBlock, CodeBlockCopyButton } from "@/components/ai-elements/code-block";
-import { Tool, ToolHeader, ToolContent, ToolInput, ToolOutput } from "@/components/ai-elements/tool";
-import { ChainOfThought, ChainOfThoughtStep, ChainOfThoughtContent } from "@/components/ai-elements/chain-of-thought";
-import { Reasoning, ReasoningContent, ReasoningTrigger } from "@/components/ai-elements/reasoning";
-import type { ToolInvocationPart } from "@/lib/stream-adapter";
+import type {
+  MessagePart,
+  TextUIPart,
+  FileUIPart,
+  ToolInvocationPart,
+  ReasoningPart,
+} from "@/lib/message-adapter";
+import {
+  CodeBlock,
+  CodeBlockCopyButton,
+} from "@/components/ai-elements/code-block";
+import {
+  Tool,
+  ToolHeader,
+  ToolContent,
+  ToolInput,
+  ToolOutput,
+} from "@/components/ai-elements/tool";
+import {
+  ChainOfThought,
+  ChainOfThoughtStep,
+} from "@/components/ai-elements/chain-of-thought";
+import {
+  Reasoning,
+  ReasoningContent,
+  ReasoningTrigger,
+} from "@/components/ai-elements/reasoning";
 
-// Tool part type that handles LangGraph tool invocation format
-// The AI SDK passes these through the parts array with type "tool-invocation"
-type ToolPart = ToolInvocationPart & { type: "tool-invocation" };
-
-function getToolName(part: ToolPart): string {
-  return part.toolName;
-}
-
-function getToolState(part: ToolPart): "input-streaming" | "input-available" | "output-available" {
+function getToolState(
+  part: ToolInvocationPart
+): "input-streaming" | "input-available" | "output-available" {
   const state = part.state;
   if (state === "streaming") return "input-streaming";
   if (state === "result") return "output-available";
   return "input-available";
 }
 
-function getToolInput(part: ToolPart): unknown {
-  return part.input;
-}
-
-function getToolOutput(part: ToolPart): unknown {
-  return part.output;
-}
-
-function getToolError(part: ToolPart): string | undefined {
-  return part.errorText;
-}
-
 interface MessagePartsProps {
-  parts: UIMessage["parts"];
+  parts: MessagePart[];
   isStreaming?: boolean;
 }
 
@@ -84,7 +87,13 @@ function renderTextWithCodeBlocks(text: string): React.ReactNode[] {
     );
   }
 
-  return parts.length > 0 ? parts : [<span key="text" className="whitespace-pre-wrap">{text}</span>];
+  return parts.length > 0
+    ? parts
+    : [
+        <span key="text" className="whitespace-pre-wrap">
+          {text}
+        </span>,
+      ];
 }
 
 // Detect inline citations [source](url) pattern
@@ -142,7 +151,10 @@ function renderTextWithCitations(text: string): React.ReactNode[] {
   return parts.length > 0 ? parts : [text];
 }
 
-export function MessageParts({ parts, isStreaming = false }: MessagePartsProps) {
+export function MessageParts({
+  parts,
+  isStreaming = false,
+}: MessagePartsProps) {
   return (
     <>
       {parts.map((part, index) => {
@@ -152,33 +164,31 @@ export function MessageParts({ parts, isStreaming = false }: MessagePartsProps) 
           case "text": {
             const textPart = part as TextUIPart;
             return (
-              <div key={key} className="prose prose-sm dark:prose-invert max-w-none">
+              <div
+                key={key}
+                className="prose prose-sm dark:prose-invert max-w-none"
+              >
                 {renderTextWithCodeBlocks(textPart.text)}
               </div>
             );
           }
 
           case "tool-invocation": {
-            // Handle LangGraph tool invocation format
-            const toolPart = part as unknown as ToolPart;
-            const toolName = getToolName(toolPart);
+            const toolPart = part as ToolInvocationPart;
             const toolState = getToolState(toolPart);
-            const toolInput = getToolInput(toolPart);
-            const toolOutput = getToolOutput(toolPart);
-            const toolError = getToolError(toolPart);
             return (
               <Tool key={key} defaultOpen={false}>
                 <ToolHeader
-                  title={toolName}
-                  type={`tool-invocation-${toolName}`}
+                  title={toolPart.toolName}
+                  type={`tool-invocation-${toolPart.toolName}`}
                   state={toolState}
                 />
                 <ToolContent>
-                  <ToolInput input={toolInput} />
+                  <ToolInput input={toolPart.input} />
                   {toolState === "output-available" && (
                     <ToolOutput
-                      output={toolOutput}
-                      errorText={toolError}
+                      output={toolPart.output}
+                      errorText={toolPart.errorText}
                     />
                   )}
                 </ToolContent>
@@ -214,14 +224,18 @@ export function MessageParts({ parts, isStreaming = false }: MessagePartsProps) 
           }
 
           case "reasoning": {
-            const reasoningPart = part as { type: "reasoning"; text: string; state?: "streaming" | "done" };
-            const isReasoningStreaming = reasoningPart.state === "streaming" || (isStreaming && index === parts.length - 1);
+            const reasoningPart = part as ReasoningPart;
+            const isReasoningStreaming =
+              reasoningPart.state === "streaming" ||
+              (isStreaming && index === parts.length - 1);
             return (
-              <Reasoning key={key} defaultOpen={true} isStreaming={isReasoningStreaming}>
+              <Reasoning
+                key={key}
+                defaultOpen={true}
+                isStreaming={isReasoningStreaming}
+              >
                 <ReasoningTrigger />
-                <ReasoningContent>
-                  {reasoningPart.text}
-                </ReasoningContent>
+                <ReasoningContent>{reasoningPart.text}</ReasoningContent>
               </Reasoning>
             );
           }

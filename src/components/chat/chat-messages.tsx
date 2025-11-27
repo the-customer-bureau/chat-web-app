@@ -1,7 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import type { UIMessage, ChatStatus, FileUIPart } from "ai";
+import type {
+  UIMessage,
+  ChatStatus,
+  FileUIPart,
+  TextUIPart,
+} from "@/lib/message-adapter";
+import type { MessageMetadata } from "@/hooks/use-langgraph-chat";
 import {
   Message,
   MessageContent,
@@ -10,10 +16,15 @@ import {
   MessageResponse,
   MessageAttachments,
   MessageAttachment,
+  ServerSideBranchProvider,
+  MessageBranchSelector,
+  MessageBranchPrevious,
+  MessageBranchNext,
+  MessageBranchPage,
 } from "@/components/ai-elements/message";
 import { Loader } from "@/components/ai-elements/loader";
 import { MessageParts } from "./message-parts";
-import { Copy, Pencil, X, Check } from "lucide-react";
+import { Copy, Pencil, X, Check, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -21,13 +32,20 @@ import { Textarea } from "@/components/ui/textarea";
 interface ChatMessagesProps {
   messages: UIMessage[];
   status: ChatStatus;
-  onEditMessage?: (messageId: string, newText: string) => void;
+  // Branching props
+  onEditMessage?: (message: UIMessage, newText: string) => void;
+  onRegenerateMessage?: (message: UIMessage) => void;
+  getMessageMetadata?: (message: UIMessage) => MessageMetadata | undefined;
+  onSetBranch?: (branch: string) => void;
 }
 
 export function ChatMessages({
   messages,
   status,
   onEditMessage,
+  onRegenerateMessage,
+  getMessageMetadata,
+  onSetBranch,
 }: ChatMessagesProps) {
   const isStreaming = status === "streaming";
   const isSubmitted = status === "submitted";
@@ -38,7 +56,7 @@ export function ChatMessages({
 
   const getMessageText = (message: UIMessage): string => {
     return message.parts
-      .filter((p): p is { type: "text"; text: string } => p.type === "text")
+      .filter((p): p is TextUIPart => p.type === "text")
       .map((p) => p.text)
       .join("\n");
   };
@@ -54,9 +72,9 @@ export function ChatMessages({
     setEditText("");
   };
 
-  const handleSaveEdit = (messageId: string) => {
+  const handleSaveEdit = (message: UIMessage) => {
     if (onEditMessage && editText.trim()) {
-      onEditMessage(messageId, editText.trim());
+      onEditMessage(message, editText.trim());
     }
     setEditingMessageId(null);
     setEditText("");
@@ -77,6 +95,10 @@ export function ChatMessages({
         const isLast = index === messages.length - 1;
         const isAssistant = message.role === "assistant";
         const isCurrentlyStreaming = isLast && isAssistant && isStreaming;
+
+        // Get branching metadata for this message
+        const metadata = getMessageMetadata?.(message);
+        const hasBranches = metadata?.branchOptions && metadata.branchOptions.length > 1;
 
         // Get file attachments for user messages
         const fileAttachments = message.parts.filter(
@@ -110,9 +132,8 @@ export function ChatMessages({
                     isStreaming={isCurrentlyStreaming}
                   />
                   {/* Show loader while streaming until text content appears */}
-                  {isCurrentlyStreaming && !message.parts.some(p => p.type === "text") && (
-                    <Loader />
-                  )}
+                  {isCurrentlyStreaming &&
+                    !message.parts.some((p) => p.type === "text") && <Loader />}
                 </>
               ) : editingMessageId === message.id ? (
                 // User message - edit mode
@@ -124,7 +145,7 @@ export function ChatMessages({
                     autoFocus
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                        handleSaveEdit(message.id);
+                        handleSaveEdit(message);
                       } else if (e.key === "Escape") {
                         handleCancelEdit();
                       }
@@ -141,7 +162,7 @@ export function ChatMessages({
                     </Button>
                     <Button
                       size="sm"
-                      onClick={() => handleSaveEdit(message.id)}
+                      onClick={() => handleSaveEdit(message)}
                       disabled={!editText.trim()}
                     >
                       <Check className="h-4 w-4 mr-1" />
@@ -151,27 +172,62 @@ export function ChatMessages({
                 </div>
               ) : (
                 // User message - render text directly
-                <MessageResponse>
-                  {getMessageText(message)}
-                </MessageResponse>
+                <MessageResponse>{getMessageText(message)}</MessageResponse>
               )}
             </MessageContent>
 
             {/* Actions for assistant messages */}
             {isAssistant && !isCurrentlyStreaming && message.parts.length > 0 && (
               <MessageActions>
+                {/* Branch navigation using official AI Elements components */}
+                {hasBranches && onSetBranch && (
+                  <ServerSideBranchProvider
+                    branch={metadata?.branch}
+                    branchOptions={metadata?.branchOptions}
+                    onBranchChange={onSetBranch}
+                  >
+                    <MessageBranchSelector from="assistant">
+                      <MessageBranchPrevious />
+                      <MessageBranchPage />
+                      <MessageBranchNext />
+                    </MessageBranchSelector>
+                  </ServerSideBranchProvider>
+                )}
                 <MessageAction
                   tooltip="Copy"
                   onClick={() => handleCopy(getMessageText(message))}
                 >
                   <Copy className="h-3.5 w-3.5" />
                 </MessageAction>
+                {/* Regenerate button for last assistant message */}
+                {isLast && onRegenerateMessage && (
+                  <MessageAction
+                    tooltip="Regenerate"
+                    onClick={() => onRegenerateMessage(message)}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  </MessageAction>
+                )}
               </MessageActions>
             )}
 
             {/* Actions for user messages */}
             {!isAssistant && editingMessageId !== message.id && (
               <MessageActions className="ml-auto">
+                {/* Branch navigation using official AI Elements components */}
+                {hasBranches && onSetBranch && (
+                  <ServerSideBranchProvider
+                    branch={metadata?.branch}
+                    branchOptions={metadata?.branchOptions}
+                    onBranchChange={onSetBranch}
+                  >
+                    <MessageBranchSelector from="user">
+                      <MessageBranchPrevious />
+                      <MessageBranchPage />
+                      <MessageBranchNext />
+                    </MessageBranchSelector>
+                  </ServerSideBranchProvider>
+                )}
                 <MessageAction
                   tooltip="Copy"
                   onClick={() => handleCopy(getMessageText(message))}

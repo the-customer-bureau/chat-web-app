@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { ChatStatus } from "ai";
+import type { ChatStatus, FileUIPart } from "@/lib/message-adapter";
 import {
   PromptInput,
   PromptInputTextarea,
@@ -17,13 +17,20 @@ import {
   PromptInputActionAddAttachments,
   PromptInputSpeechButton,
   usePromptInputAttachments,
-  type PromptInputMessage,
 } from "@/components/ai-elements/prompt-input";
 import { Suggestions, Suggestion } from "@/components/ai-elements/suggestion";
+import { Button } from "@/components/ui/button";
+import { Square } from "lucide-react";
 import { toast } from "sonner";
+
+interface PromptInputMessage {
+  text: string;
+  files: FileUIPart[];
+}
 
 interface ChatInputProps {
   onSubmit: (message: PromptInputMessage) => void | Promise<void>;
+  onStop?: () => void;
   status: ChatStatus;
   disabled?: boolean;
 }
@@ -41,14 +48,31 @@ function ChatSubmitButton({
   disabled,
   status,
   text,
+  onStop,
 }: {
   disabled?: boolean;
   status: ChatStatus;
   text: string;
+  onStop?: () => void;
 }) {
   const attachments = usePromptInputAttachments();
   const isStreaming = status === "streaming";
   const hasContent = text.trim().length > 0 || attachments.files.length > 0;
+
+  // Show stop button when streaming
+  if (isStreaming && onStop) {
+    return (
+      <Button
+        type="button"
+        size="icon-sm"
+        variant="destructive"
+        onClick={onStop}
+        aria-label="Stop generating"
+      >
+        <Square className="size-4" />
+      </Button>
+    );
+  }
 
   return (
     <PromptInputSubmit
@@ -58,7 +82,12 @@ function ChatSubmitButton({
   );
 }
 
-export function ChatInput({ onSubmit, status, disabled }: ChatInputProps) {
+export function ChatInput({
+  onSubmit,
+  onStop,
+  status,
+  disabled,
+}: ChatInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [showSuggestions, setShowSuggestions] = useState(true);
   const [text, setText] = useState("");
@@ -131,7 +160,12 @@ export function ChatInput({ onSubmit, status, disabled }: ChatInputProps) {
               textareaRef={textareaRef}
             />
           </PromptInputTools>
-          <ChatSubmitButton disabled={disabled} status={status} text={text} />
+          <ChatSubmitButton
+            disabled={disabled}
+            status={status}
+            text={text}
+            onStop={onStop}
+          />
         </PromptInputFooter>
       </PromptInput>
     </div>

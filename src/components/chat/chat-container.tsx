@@ -8,17 +8,16 @@ import type { MessageMetadata } from "@/hooks/use-langgraph-chat";
 import {
   Conversation,
   ConversationContent,
-  ConversationEmptyState,
   ConversationScrollButton,
 } from "@/components/ai-elements/conversation";
-import { Header } from "@/components/layout/header";
+import { PageToolbar } from "@/components/layout/page-toolbar";
 import { ChatMessages } from "./chat-messages";
 import { ChatInput } from "./chat-input";
 import {
   useLangGraphChat,
   getCachedThread,
 } from "@/hooks/use-langgraph-chat";
-import { MessageSquare, Loader2 } from "lucide-react";
+import { Loader2, History, Plus, HelpCircle } from "lucide-react";
 
 interface PromptInputMessage {
   text: string;
@@ -177,11 +176,32 @@ export function ChatContainer() {
   // Show loading when we have a threadId but no messages yet (stream resuming or loading)
   const isLoadingThread = !!threadId && !hasMessages && status !== "error";
 
+  // Toolbar buttons
+  const toolbarButtons = [
+    {
+      icon: <History className="h-4 w-4" />,
+      label: "History",
+      href: "/history",
+    },
+    {
+      icon: <Plus className="h-4 w-4" />,
+      label: "New Chat",
+      onClick: handleNewChat,
+    },
+    {
+      icon: <HelpCircle className="h-4 w-4" />,
+      label: "Help",
+      href: "/help",
+    },
+  ];
+
   return (
     <div className="flex h-screen flex-col">
-      <Header onNewChat={handleNewChat} />
+      {/* Main content with top padding for floating nav */}
+      <div className="flex flex-1 flex-col min-h-0 pt-20">
+        {/* Toolbar beneath nav */}
+        <PageToolbar buttons={toolbarButtons} />
 
-      <div className="flex flex-1 flex-col min-h-0">
         <Conversation className="flex-1">
           <ConversationContent className="mx-auto w-full max-w-5xl px-4">
             {hasMessages ? (
@@ -198,13 +218,7 @@ export function ChatContainer() {
               <div className="flex h-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
               </div>
-            ) : (
-              <ConversationEmptyState
-                title="How can I help you today?"
-                description="Start a conversation by typing a message or selecting a suggestion below."
-                icon={<MessageSquare />}
-              />
-            )}
+            ) : null}
           </ConversationContent>
           <ConversationScrollButton />
         </Conversation>

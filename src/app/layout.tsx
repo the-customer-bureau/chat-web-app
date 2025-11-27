@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/providers/theme-provider";
 import { ChatSettingsProvider } from "@/contexts/chat-settings-context";
+import { TopNav } from "@/components/layout/top-nav";
 import { Toaster } from "sonner";
 import "./globals.css";
 
@@ -32,6 +33,7 @@ export default function RootLayout({
       >
         <ThemeProvider>
           <ChatSettingsProvider>
+            <TopNav />
             <div className="relative flex min-h-screen flex-col">
               {children}
             </div>

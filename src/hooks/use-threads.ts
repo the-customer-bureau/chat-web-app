@@ -9,11 +9,16 @@ interface UseThreadsOptions {
 
 export function useThreads({ autoFetch = true }: UseThreadsOptions = {}) {
   const [threads, setThreads] = useState<ThreadListItem[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(false); // Initial load only
+  const [isSearching, setIsSearching] = useState(false); // Search/filter operations
   const [error, setError] = useState<string | null>(null);
 
-  const fetchThreads = useCallback(async () => {
-    setIsLoading(true);
+  const fetchThreads = useCallback(async (options?: { silent?: boolean }) => {
+    // Use silent mode for refreshes after initial load
+    if (!options?.silent) {
+      setIsLoading(true);
+    }
+    setIsSearching(true);
     setError(null);
 
     try {
@@ -27,11 +32,13 @@ export function useThreads({ autoFetch = true }: UseThreadsOptions = {}) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
       setIsLoading(false);
+      setIsSearching(false);
     }
   }, []);
 
   const searchThreads = useCallback(async (query: string) => {
-    setIsLoading(true);
+    // Don't show full loading state - keep current results visible
+    setIsSearching(true);
     setError(null);
 
     try {
@@ -48,7 +55,7 @@ export function useThreads({ autoFetch = true }: UseThreadsOptions = {}) {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
-      setIsLoading(false);
+      setIsSearching(false);
     }
   }, []);
 
@@ -135,6 +142,7 @@ export function useThreads({ autoFetch = true }: UseThreadsOptions = {}) {
   return {
     threads,
     isLoading,
+    isSearching,
     error,
     fetchThreads,
     searchThreads,

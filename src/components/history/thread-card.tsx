@@ -9,9 +9,10 @@ import { formatDistanceToNow } from "date-fns";
 interface ThreadCardProps {
   thread: ThreadListItem;
   onDelete?: (threadId: string) => void;
+  compact?: boolean;
 }
 
-export function ThreadCard({ thread, onDelete }: ThreadCardProps) {
+export function ThreadCard({ thread, onDelete, compact = false }: ThreadCardProps) {
   const createdAt = new Date(thread.created_at);
   const timeAgo = formatDistanceToNow(createdAt, { addSuffix: true });
 
@@ -20,6 +21,35 @@ export function ThreadCard({ thread, onDelete }: ThreadCardProps) {
     e.stopPropagation();
     onDelete?.(thread.thread_id);
   };
+
+  if (compact) {
+    return (
+      <div className="group relative flex items-center gap-3 rounded-xl border border-border/50 bg-card p-3 transition-all duration-200 hover:border-border hover:bg-muted/30">
+        {/* Icon */}
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <MessageSquare className="h-4 w-4" />
+        </div>
+
+        {/* Content */}
+        <div className="flex-1 min-w-0 pr-8">
+          <p className="truncate text-sm font-medium text-foreground">
+            {thread.preview || "New conversation"}
+          </p>
+          <p className="text-xs text-muted-foreground">{timeAgo}</p>
+        </div>
+
+        {/* Delete button */}
+        <Button
+          variant="ghost"
+          size="icon"
+          className="absolute right-2 top-1/2 -translate-y-1/2 h-7 w-7 opacity-0 transition-all group-hover:opacity-100 hover:bg-destructive hover:text-destructive-foreground"
+          onClick={handleDelete}
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <Link href={`/?thread=${thread.thread_id}`} className="group block">

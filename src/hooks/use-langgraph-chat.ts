@@ -1,6 +1,11 @@
 "use client";
 
 import { useStream } from "@langchain/langgraph-sdk/react";
+import {
+  uiMessageReducer,
+  type UIMessage as GenUIMessage,
+  type RemoveUIMessage,
+} from "@langchain/langgraph-sdk/react-ui";
 import type { Message } from "@langchain/langgraph-sdk";
 import { useCallback, useMemo, useRef } from "react";
 import {
@@ -14,7 +19,7 @@ import {
 type AgentState = {
   messages: Message[];
   /** UI messages for generative UI components */
-  ui?: unknown[];
+  ui?: GenUIMessage[];
   [key: string]: unknown;
 };
 
@@ -24,12 +29,12 @@ type StreamBag = {
   /** Type for state updates */
   UpdateType: {
     messages?: Message[] | Message;
-    ui?: unknown[];
+    ui?: GenUIMessage[];
   };
   /** Type for interrupt values from human-in-the-loop */
   InterruptType: unknown;
-  /** Type for custom events from the backend */
-  CustomEventType: unknown;
+  /** Type for custom events from the backend (generative UI messages) */
+  CustomEventType: GenUIMessage | RemoveUIMessage | (GenUIMessage | RemoveUIMessage)[];
 };
 
 // Checkpoint structure for branching
@@ -154,9 +159,12 @@ export function useLangGraphChat({
   const threadIdRef = useRef<string | null | undefined>(threadId);
   threadIdRef.current = threadId;
 
+  // Assistant ID from environment variable (defaults to "agent")
+  const assistantId = process.env.NEXT_PUBLIC_LANGGRAPH_ASSISTANT_ID || "agent";
+
   const stream = useStream<AgentState, StreamBag>({
     apiUrl: getApiUrl(),
-    assistantId: "agent",
+    assistantId,
     threadId: threadId ?? undefined,
     onThreadId,
     messagesKey: "messages",
@@ -180,9 +188,14 @@ export function useLangGraphChat({
       onFinish?.();
     },
     // Event callbacks for custom events from the backend
-    // These log any custom events sent via dispatchCustomEvent or config.writer
-    onCustomEvent: (data) => {
-      console.log("[LangGraph] Custom event:", data);
+    // Handle generative UI messages sent via push_ui_message
+    onCustomEvent: (event, options) => {
+      console.log("[LangGraph] Custom event:", event);
+      // Use uiMessageReducer to process UI messages and update state
+      options.mutate((prev) => {
+        const ui = uiMessageReducer(prev?.ui ?? [], event);
+        return { ...prev, ui };
+      });
     },
     onUpdateEvent: (data) => {
       console.log("[LangGraph] Update event:", data);

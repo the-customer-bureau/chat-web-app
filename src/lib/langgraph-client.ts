@@ -18,8 +18,8 @@ export function createLangGraphClient() {
   });
 }
 
-// Assistant ID for the agent
-export const ASSISTANT_ID = "agent";
+// Assistant ID for the agent (defaults to "agent" which is the standard LangGraph default)
+export const ASSISTANT_ID = process.env.NEXT_PUBLIC_LANGGRAPH_ASSISTANT_ID || "agent";
 
 // Helper to get or create a thread
 export async function getOrCreateThread(client: Client, threadId?: string) {

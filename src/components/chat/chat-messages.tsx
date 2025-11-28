@@ -122,9 +122,15 @@ export function ChatMessages({
           return true;
         });
 
+        // Check if there are UI messages for this assistant message
+        const hasUIMessages = stream &&
+          (stream.values as { ui?: Array<{ metadata?: { message_id?: string } }> })?.ui?.some(
+            (ui) => ui.metadata?.message_id === message.id
+          );
+
         // Skip rendering assistant messages with no visible content (when not streaming)
-        // This prevents empty divs/gaps when tool calls are hidden
-        if (isAssistant && !isCurrentlyStreaming && filteredParts.length === 0) {
+        // But keep rendering if there are generative UI messages for this message
+        if (isAssistant && !isCurrentlyStreaming && filteredParts.length === 0 && !hasUIMessages) {
           return null;
         }
 

@@ -47,7 +47,7 @@ export function GenerativeUI({ stream, components, messageId }: GenerativeUIProp
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2 w-full px-12">
       {filteredMessages.map((ui) => (
         <LoadExternalComponent
           key={ui.id}

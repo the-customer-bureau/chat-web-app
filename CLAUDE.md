@@ -5,10 +5,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-npm run dev      # Start development server
-npm run build    # Production build
-npm run start    # Start production server
-npm run lint     # Run ESLint
+pnpm dev      # Start development server
+pnpm build    # Production build
+pnpm start    # Start production server
+pnpm lint     # Run ESLint
 ```
 
 ## Architecture
@@ -55,7 +55,7 @@ This is a Next.js 16 chat application connecting to a LangGraph Cloud deployment
 
 ### Architectural Notes
 
-- **AI Elements:** Components in `src/components/ai-elements/` are local copies (like shadcn/ui), not npm imports. Update via `npx ai-elements@latest add <component>`. Note: ai-elements use types from `src/lib/message-adapter.ts` instead of the `ai` package.
+- **AI Elements:** Components in `src/components/ai-elements/` are local copies (like shadcn/ui), not npm imports. Update via `pnpm dlx ai-elements@latest add <component>`. Note: ai-elements use types from `src/lib/message-adapter.ts` instead of the `ai` package.
 - **Native LangGraph Streaming:** Uses `useStream()` from `@langchain/langgraph-sdk/react` for direct LangGraph integration without translation layers.
 - **Branching:** `useStream()` provides native support for branching via `getMessagesMetadata()`, `setBranch()`, and checkpoint-based submission. Requires `fetchStateHistory: true` in useStream options for `branchOptions` metadata to be populated.
 - **Interrupts:** Built-in support for human-in-the-loop via `stream.interrupt` and `command: { resume }`.

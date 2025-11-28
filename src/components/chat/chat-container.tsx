@@ -184,18 +184,23 @@ export function ChatContainer() {
     chatInputRef.current?.focus();
   }, []);
 
-  // Toolbar buttons
+  // Toolbar buttons - hide "New Chat" on welcome state since we're already there
   const toolbarButtons = [
     {
       icon: <History className="h-4 w-4" />,
       label: "History",
       href: "/history",
     },
-    {
-      icon: <Plus className="h-4 w-4" />,
-      label: "New Chat",
-      onClick: handleNewChat,
-    },
+    // Only show New Chat button when we have messages (not on welcome/empty state)
+    ...(hasMessages
+      ? [
+          {
+            icon: <Plus className="h-4 w-4" />,
+            label: "New Chat",
+            onClick: handleNewChat,
+          },
+        ]
+      : []),
     {
       icon: <HelpCircle className="h-4 w-4" />,
       label: "Help",

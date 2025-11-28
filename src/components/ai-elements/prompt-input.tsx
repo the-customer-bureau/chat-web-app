@@ -1023,7 +1023,12 @@ export const PromptInputSubmit = ({
 
   return (
     <InputGroupButton
-      className={cn("gap-1", className)}
+      className={cn(
+        "gap-1",
+        // Use folio-blue for enabled state instead of primary
+        "bg-folio-blue hover:bg-folio-blue/90",
+        className
+      )}
       size={size}
       type="submit"
       variant={variant}

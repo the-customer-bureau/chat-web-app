@@ -933,7 +933,13 @@ export const PromptInputButton = ({
 
   return (
     <InputGroupButton
-      className={cn(hasMultipleChildren && "gap-1", className)}
+      className={cn(
+        hasMultipleChildren && "gap-1",
+        // Override ghost hover to be more visible against card background
+        variant === "ghost" &&
+          "hover:bg-secondary dark:hover:bg-neutral-700",
+        className
+      )}
       size={newSize}
       type="button"
       variant={variant}
@@ -955,7 +961,7 @@ export const PromptInputActionMenuTrigger = ({
   ...props
 }: PromptInputActionMenuTriggerProps) => (
   <DropdownMenuTrigger asChild>
-    <PromptInputButton className={cn("w-full gap-1", className)} {...props}>
+    <PromptInputButton className={cn("w-fit", className)} size="sm" {...props}>
       {children ?? (
         <>
           <PlusIcon className="size-4" />
@@ -1092,19 +1098,27 @@ export type PromptInputSpeechButtonProps = ComponentProps<
 > & {
   textareaRef?: RefObject<HTMLTextAreaElement | null>;
   onTranscriptionChange?: (text: string) => void;
+  /** Whether to show the label text. Default: true on sm+ screens */
+  showLabel?: boolean;
 };
+
+type SpeechState = "idle" | "listening" | "unavailable";
 
 export const PromptInputSpeechButton = ({
   className,
   textareaRef,
   onTranscriptionChange,
+  showLabel,
   ...props
 }: PromptInputSpeechButtonProps) => {
-  const [isListening, setIsListening] = useState(false);
+  const [speechState, setSpeechState] = useState<SpeechState>("idle");
   const [recognition, setRecognition] = useState<SpeechRecognition | null>(
     null
   );
   const recognitionRef = useRef<SpeechRecognition | null>(null);
+
+  const isListening = speechState === "listening";
+  const isUnavailable = speechState === "unavailable";
 
   useEffect(() => {
     if (
@@ -1120,11 +1134,11 @@ export const PromptInputSpeechButton = ({
       speechRecognition.lang = "en-US";
 
       speechRecognition.onstart = () => {
-        setIsListening(true);
+        setSpeechState("listening");
       };
 
       speechRecognition.onend = () => {
-        setIsListening(false);
+        setSpeechState("idle");
       };
 
       speechRecognition.onresult = (event) => {
@@ -1151,11 +1165,13 @@ export const PromptInputSpeechButton = ({
 
       speechRecognition.onerror = (event) => {
         console.error("Speech recognition error:", event.error);
-        setIsListening(false);
+        setSpeechState("idle");
       };
 
       recognitionRef.current = speechRecognition;
       setRecognition(speechRecognition);
+    } else {
+      setSpeechState("unavailable");
     }
 
     return () => {
@@ -1177,18 +1193,39 @@ export const PromptInputSpeechButton = ({
     }
   }, [recognition, isListening]);
 
+  // Determine label text based on state
+  const label = isListening ? "Listening..." : "Voice";
+  const ariaLabel = isListening
+    ? "Stop voice input"
+    : isUnavailable
+      ? "Voice input unavailable"
+      : "Start voice input";
+
+  // Don't render if unavailable
+  if (isUnavailable) {
+    return null;
+  }
+
   return (
     <PromptInputButton
+      aria-label={ariaLabel}
+      aria-pressed={isListening}
       className={cn(
         "relative transition-all duration-200",
-        isListening && "animate-pulse bg-accent text-accent-foreground",
+        isListening &&
+          "bg-destructive text-destructive-foreground hover:bg-destructive/90 hover:text-destructive-foreground",
         className
       )}
       disabled={!recognition}
       onClick={toggleListening}
       {...props}
     >
-      <MicIcon className="size-4" />
+      <MicIcon
+        className={cn("size-4", isListening && "animate-pulse")}
+      />
+      {showLabel !== false && (
+        <span className="hidden sm:inline">{label}</span>
+      )}
     </PromptInputButton>
   );
 };

@@ -1,0 +1,56 @@
+{
+  "name": "@platform/agents",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ui": "./ui/index.tsx",
+    "./src/*": "./src/*",
+    "./ui/*": "./ui/*"
+  },
+  "scripts": {
+    "agent": "langgraphjs dev --no-browser",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@faker-js/faker": "^9.5.1",
+    "@langchain/anthropic": "^0.3.18",
+    "@langchain/core": "^0.3.58",
+    "@langchain/google-genai": "^0.1.10",
+    "@langchain/langgraph": "^0.2.64",
+    "@langchain/langgraph-checkpoint": "^0.0.17",
+    "@langchain/langgraph-sdk": "^1.0.3",
+    "@langchain/openai": "^0.5.5",
+    "@platform/ui": "workspace:*",
+    "@radix-ui/react-avatar": "^1.1.11",
+    "@radix-ui/react-dialog": "^1.1.15",
+    "@radix-ui/react-label": "^2.1.2",
+    "@radix-ui/react-tooltip": "^1.2.8",
+    "date-fns": "^4.1.0",
+    "embla-carousel-react": "^8.6.0",
+    "framer-motion": "^12.23.24",
+    "lucide-react": "^0.555.0",
+    "next-themes": "^0.4.6",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-markdown": "^10.0.1",
+    "react-syntax-highlighter": "^15.5.0",
+    "recharts": "^2.15.1",
+    "remark-gfm": "^4.0.1",
+    "sonner": "^2.0.7",
+    "use-stick-to-bottom": "^1.0.46",
+    "uuid": "^11.0.5",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@langchain/langgraph-cli": "^0.0.30",
+    "@types/node": "^22.13.5",
+    "@types/react": "^19.0.8",
+    "@types/react-dom": "^19.0.3",
+    "@types/react-syntax-highlighter": "^15.5.13",
+    "eslint": "^9.19.0",
+    "tailwindcss": "^4.0.6",
+    "typescript": "~5.7.2"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./*"],
+      "@agents/*": ["./src/*"],
+      "@agents-ui/*": ["./ui/*"],
+      "@platform/ui": ["../packages/ui/src/index.ts"],
+      "@platform/ui/*": ["../packages/ui/src/*"]
+    }
+  },
+  "include": ["src", "ui", "lib", "*.ts"]
+}
